@@ -35,9 +35,16 @@
 - Minimum OS (`otool -l .../Contents/MacOS/deezly`, `LC_BUILD_VERSION`): `platform 1`, `minos 15.0`, `sdk 27.2` (ADR 0014).
 - `Info.plist`: `plutil -lint` OK; `CFBundleIdentifier=app.deezly.music`, `LSMinimumSystemVersion=15.0`, `CFBundleShortVersionString=0.1.0`, `CFBundleExecutable=deezly`.
 
-## CI and public opening
+## CI and public opening (2026-12-27)
 
-Recorded after the first push to the public repository (see `STATE.md` session 9 for the URL, workflow run and branch-protection settings).
+- Repository: <https://github.com/agecode-debug/deezly> (public). It was created private on 2026-12-27 so that the pull request could run CI while the open-source files were not yet on `main`; it was made public right after the merge, before any announcement. `gh repo view` confirms `visibility: PUBLIC`.
+- Pull request: [#1](https://github.com/agecode-debug/deezly/pull/1) "chore(m1): add workspace skeleton, CI and open-source files" — checks `ci` (pass, 20 s) and `pr-title` (pass, 3 s); merged by rebase into `main` (`d729671`, seven commits on top of `dfb1a5e`); branch deleted.
+- CI run on the pull request: <https://github.com/agecode-debug/deezly/actions/runs/52117571350> — success on the `macos-26` runner (macOS 26.7.3, arm64; Rust 1.101.0-aarch64-apple-darwin installed from `rust-toolchain.toml`). All steps pass: format, Clippy `-D warnings`, nextest (0 tests), doctests, rustdoc `-D warnings`, `cargo deny --locked check` (`advisories ok, bans ok, licenses ok, sources ok`), gitleaks (`no leaks found`).
+- CI run on `main` after the merge: <https://github.com/agecode-debug/deezly/actions/runs/52117679372> — success.
+- Branch protection on `main` (classic protection): required status checks `ci` and `pr-title`; pull request required (0 required approvals, so the maintainer can merge their own pull request); linear history required; force pushes and deletions blocked; rules enforced for administrators.
+- GitHub private vulnerability reporting enabled (`GET /repos/agecode-debug/deezly/private-vulnerability-reporting` returns `{"enabled":true}`).
+- Repository metadata: description "Unofficial native macOS Deezer client in Rust (early development)"; topics `rust`, `macos`, `deezer`, `music`, `desktop-app`.
+- Not run: the `min-os` workflow (manual dispatch or tags only).
 
 ## Not verified at M1
 
