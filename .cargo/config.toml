@@ -1,0 +1,3 @@
+[env]
+# Minimum macOS version of the product (ADR 0014); read by rustc and the linker.
+MACOSX_DEPLOYMENT_TARGET = "15.0"

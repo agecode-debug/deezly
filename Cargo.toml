@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/deezly-domain",
+    "crates/deezly-provider-contract",
+    "crates/deezly-provider-fake",
+    "crates/deezly-provider-local",
+    "crates/deezly-provider-deezer",
+    "crates/deezly-audio",
+    "crates/deezly-store",
+    "crates/deezly-keychain",
+    "crates/deezly-app",
+    "crates/deezly-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "MIT OR Apache-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+unused_must_use = "deny"
+unreachable_pub = "warn"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"
+nursery = "warn"
+cargo = "warn"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+allow_attributes_without_reason = "deny"
+# Documented allow list for pedantic/nursery noise (ADR 0012).
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_precision_loss = "allow"

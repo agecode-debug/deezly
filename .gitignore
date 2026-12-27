@@ -10,6 +10,9 @@
 target/
 spikes/**/target/
 
+# Local app bundle output (scripts/bundle.sh)
+dist/
+
 # Editor and coverage output
 .idea/
 .vscode/
