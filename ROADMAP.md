@@ -2,7 +2,7 @@
 
 - Version: 0.2 (G1)
 - Date: 2026-12-27
-- Status: G0 closed by maintainer decision D1 on 2026-12-27; G1 dossier submitted for validation. No product code before G1 validation. Version 0.1.1 was the G0 revision of 2026-12-26.
+- Status: G0 closed by maintainer decision D1 on 2026-12-27; G1 dossier submitted for validation. On 2026-12-27 the maintainer approved G1-D3, G1-D4 and G1-D5; G1-D1 and G1-D2 are pending (see `STATE.md` session 7). No product code before G1 validation. Version 0.1.1 was the G0 revision of 2026-12-26.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
@@ -10,7 +10,7 @@
 | Gate | Status | Date | Reference |
 |---|---|---|---|
 | G0 — Scope and compliance | Closed by maintainer (decision D1) | 2026-12-27 | `docs/g0/report.md` §7 addendum |
-| G1 — Architecture | Awaiting maintainer validation | 2026-12-27 | `docs/g1/report.md` |
+| G1 — Architecture | Awaiting maintainer validation (G1-D3, G1-D4, G1-D5 approved; G1-D1, G1-D2 pending) | 2026-12-27 | `docs/g1/report.md` §6 addendum |
 
 ## M0 — Framing (Phase 0, gate G0)
 

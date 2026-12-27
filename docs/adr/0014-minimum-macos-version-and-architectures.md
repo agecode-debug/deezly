@@ -1,6 +1,6 @@
 # ADR 0014 — Minimum macOS Version and Target Architectures
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D3, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC O1, NFR-002; AGENT.md §7.E; ADR 0001, ADR 0004, ADR 0005, ADR 0012, ADR 0013
 - Evidence: `docs/research/2026-12-27-platform-distribution-ci.md` §1, §2, §3, §6, `docs/research/2026-12-27-audio-stack.md` §2, `docs/research/2026-12-27-ui-stack-and-macos-integration.md`
