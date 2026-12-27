@@ -27,7 +27,7 @@
 | Option | Description | Advantages | Costs and risks |
 |---|---|---|---|
 | **A. Own implementation in `deezly-provider-deezer`** | Provider crate using only the minimal surface, with our credential port, rate limiter, error mapping, in-memory decryption reader and listen reporting | Every guardrail is implemented and testable in our code; fits the provider contract (ADR 0006) and error model; synthetic fixtures and httpmock tests; no third-party daemon, no dependency on another project's choices | We own protocol drift when Deezer changes endpoints; key extraction needs maintenance; M3 live verification needed |
-| B. Reuse an existing crate (for example deezerd 0.2.0, pleezer decrypt module) | Depend on third-party Deezer code | Less protocol code to write | Their surface, guardrails, error model, async runtime and release cadence are not ours; deezerd is a daemon/client pair; pleezer exposes decryption but no keys and not our stream model; licence/maintenance/authority over the legal risk not verified at G1 |
+| B. Reuse an existing crate (for example deezerd 0.2.0, pleezer decrypt module) | Depend on third-party Deezer code | Less protocol code to write | Their surface, guardrails, error model, async runtime and release cadence are not ours; deezerd is a daemon/client pair; pleezer exposes decryption but no keys and not our stream model; license/maintenance/authority over the legal risk not verified at G1 |
 | C. Official API only | Only `api.deezer.com` and approved flows | Compliant with developer terms | Full playback is forbidden without a written agreement; registrations are closed (2026-11-30); 30-second previews are Uncertain (S1 §III.3); fails O3/UC-01 |
 | Minimal option: metadata and search only via public API, no playback | Read-only Deezer catalogue view | Low risk | Fails the primary product goal O3 (full Deezer playback); previews still Uncertain |
 
@@ -38,7 +38,7 @@
 | C1 Guardrail control (R4, REQ-206–REQ-211) | 35 % | Each guardrail enforced by our own, testable code |
 | C2 Requirement fit (full playback, library, quality, listen report) | 25 % | Delivers UC-01, REQ-206–REQ-210 |
 | C3 Testability and error normalisation | 15 % | Mock/fixture tests, closed error set, no live CI |
-| C4 Supply chain and maintenance | 15 % | Licence, maintenance, authority over protocol code |
+| C4 Supply chain and maintenance | 15 % | License, maintenance, authority over protocol code |
 | C5 Implementation effort | 10 % | Work to reach M3 |
 
 ## Scoring (1–5)
@@ -146,6 +146,6 @@ Out of scope in v1, declared Unsupported: lyrics, radio/Flow/Mix, previews, podc
 - `docs/compliance/deezer.md` §3, §3.1, §4, §5, §6, §7 (Q-C1–Q-C6); terms of use last updated 2026-10-27 (re-verified 2026-12-27, §8)
 - `docs/research/2026-12-27-deezer-unofficial-interface.md` (prior-art surface, quality tiers, guardrails, open questions)
 - `docs/research/2026-12-27-audio-stack.md` §6–§7 (quality tiers, striped Blowfish-CBC prior art)
-- `docs/research/2026-12-27-rust-dependencies.md` (crate versions, licences, MSRV)
+- `docs/research/2026-12-27-rust-dependencies.md` (crate versions, licenses, MSRV)
 - `docs/research/2026-12-27-prototypes.md` (MD5 vector, synthetic Blowfish-CBC round-trip)
 - `docs/g0/goal-clarification.md` §8 (decision D0); AGENT.md R4

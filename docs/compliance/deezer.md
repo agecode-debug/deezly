@@ -97,7 +97,7 @@ On 2026-12-26 the maintainer answered decision D0 with Option 2 and approved ame
 | Listen reporting to Deezer for played tracks | Required by product guardrail | Sent as the web player does, so plays are reported as from an official client (REQ-210). |
 | Mix/Flow and other account features through the web gateway | Forbidden by terms — accepted risk, capability to verify | Allowed only if covered by the same decision and the minimal surface of REQ-207; otherwise declared unsupported. |
 | Audio quality above subscription entitlement, ad skipping | Forbidden | Not implemented (REQ-210). |
-| Catalogue metadata and search through public `api.deezer.com` | Uncertain | Secondary tests (2026-12-21) report unauthenticated reads working; not a sanctioned surface for a third-party app. Used where it works, with fallback to the account gateway or declared unsupported. |
+| Catalogue metadata and search through public `api.deezer.com` | Uncertain | Secondary tests (2026-12-21) report unauthenticated reads working; not a sanctioned surface for a third-party app and not covered by decision D0. Used where it works, without cookies; if unavailable, the provider returns `Unavailable` (fresh cached metadata may be shown) and never falls back to a private catalogue endpoint (ADR 0015, G1). |
 
 ## 4. Status of the Deezer developer platform and public API at session date
 
@@ -149,3 +149,4 @@ Re-checked on 2026-12-27 before submitting the G1 dossier, to confirm that the c
 - No classification changed: the undocumented web-player capabilities remain **Forbidden by Deezer terms — accepted risk by dated maintainer decision D0** (§3.1); rules 1–9 of §6 apply unchanged.
 - No live request was sent to Deezer during G1 (no ARL, key or account was used). The exact private-interface behaviour stays "to verify at M3" (`docs/research/2026-12-27-deezer-unofficial-interface.md` §5; ADR 0015).
 - The interface, runtime key retrieval and in-memory stream decryption are bounded by ADR 0015; legal review (Q-C6) is still required before any public release.
+- Editorial alignment (2026-12-27): the §3.1 row for public `api.deezer.com` no longer mentions a "fallback to the account gateway"; ADR 0015 limits the private surface and forbids private catalogue endpoints. The classification stays Uncertain, and SPEC 0.2 §6 labels the Deezer catalogue and search rows as public-API-Uncertain, not as D0 accepted risk.

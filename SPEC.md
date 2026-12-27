@@ -20,7 +20,7 @@ Deezly is a native remake of the Deezer desktop client for macOS, written in Rus
 - O4 — Guardrails by construction: session cookie only in the Keychain; no secret or key in the repository; decryption key obtained at runtime; audio only in memory; no download or export; listen reports; rate limiting; paid accounts only; unofficial notice; neutral public name (AGENT.md R4; REQ-206 to REQ-211).
 - O5 — macOS quality: menus, shortcuts, Now Playing and media keys, dark/light mode, accessibility, French and English.
 - O6 — Engineering showcase: traceable requirements, ADRs with sources, automated checks in CI, dated manual verification, measured budgets, explicit decision and risks.
-- O7 — Legal secondary providers (local library, OpenSubsonic/Subsonic) available through the same provider contract as fallback.
+- O7 — Legal secondary providers available through the same provider contract as fallback: local library in M3; OpenSubsonic/Subsonic optional later (G0 decision D4 pending, not scheduled in M3); Audius deferred (D4 default).
 
 ### Non-objectives
 
@@ -42,7 +42,7 @@ Deezly is a native remake of the Deezer desktop client for macOS, written in Rus
 - UC-01 — Sign in with the listener's own paid Deezer account (session stored in Keychain) and play full tracks from catalogue, search, playlists, and favourites.
 - UC-02 — Control the queue: add, remove, reorder, shuffle, repeat; seek and skip.
 - UC-03 — Create and edit playlists and favourites on the listener's own Deezer account.
-- UC-04 — Play the local library or an OpenSubsonic/Subsonic server as secondary sources, including offline for local files.
+- UC-04 — Play the local library as a secondary source, including offline for local files; an OpenSubsonic/Subsonic server is an optional later secondary source (G0 decision D4 pending).
 - UC-05 — Keep listening across output-device changes (headphones, Bluetooth, AirPlay), sleep/wake, and network loss.
 - UC-06 — Control playback from menus, keyboard, media keys, and VoiceOver.
 - UC-07 — Add a new provider by creating its module and registration only.
@@ -136,12 +136,12 @@ Verification methods: **U** = automated unit test; **P** = property test; **I** 
 
 ## 6. Provider capability matrix (single source of truth)
 
-Consolidated at G1, status as of 2026-12-27 (revision 0.2). Legend: **Supported** = planned and compliant, with the limits stated in the cell; **Supported — accepted risk** = planned capability relying on Deezer's undocumented web-player interface, forbidden by Deezer's terms and accepted by dated maintainer decision D0 (2026-12-26) under AGENT.md R4 and REQ-206 to REQ-211; **Unsupported** = not offered in v1 and declared unsupported by the provider; **Forbidden** = not permitted by provider or guardrail; **Deferred** = not scheduled in v1, secondary provider kept as a candidate (G0 decision D4, pending); **n/a** = not applicable. Detail of the contract, capabilities and error model: ADR 0006; Deezer provider: ADR 0015; cache: ADR 0008.
+Consolidated at G1, status as of 2026-12-27 (revision 0.2). Legend: **Supported** = planned and compliant, with the limits stated in the cell; **Supported — accepted risk** = planned capability relying on Deezer's undocumented web-player interface, forbidden by Deezer's terms and accepted by dated maintainer decision D0 (2026-12-26) under AGENT.md R4 and REQ-206 to REQ-211; **Unsupported** = not offered in v1 and declared unsupported by the provider; **Forbidden** = not permitted by provider or guardrail; **Deferred** = not scheduled in M3 or v1; for OpenSubsonic/Subsonic this follows the G0 decision D4 default (optional later, decision pending); **n/a** = not applicable. Detail of the contract, capabilities and error model: ADR 0006; Deezer provider: ADR 0015; cache: ADR 0008.
 
 | Capability | Local library (secondary provider) | OpenSubsonic / Subsonic (candidate secondary) | Deezer unofficial web-player interface (primary provider) |
 |---|---|---|---|
-| Catalogue metadata (artist, album, track) | Supported (file tags) | Deferred | Supported — accepted risk (public API where available, no cookie; no private catalogue endpoint; fresh metadata cache if unavailable) |
-| Search | Supported (local index) | Deferred | Supported — accepted risk (public API where available; `Unavailable` otherwise) |
+| Catalogue metadata (artist, album, track) | Supported (file tags) | Deferred | Supported — public API where available (availability Uncertain under Deezer terms; not covered by the D0 accepted risk; no cookie, no private catalogue endpoint; fresh metadata cache if unavailable) |
+| Search | Supported (local index) | Deferred | Supported — public API where available (same Uncertain status; `Unavailable` otherwise, never a private search endpoint) |
 | Full-track playback | Supported | Deferred | Supported — accepted risk (own paid subscription; encrypted stream decrypted in memory) |
 | Preview (30 s) | n/a | Deferred | n/a (official previews are Uncertain under Deezer terms and are not implemented) |
 | Playlists | Supported (local) | Deferred | Supported — accepted risk (own account; subscription scope) |
@@ -157,7 +157,7 @@ Consolidated at G1, status as of 2026-12-27 (revision 0.2). Legend: **Supported*
 | Use constraints | None | Deferred | Personal, non-commercial use; unofficial client; paid accounts only; no download or export; no ad skipping; no quality above entitlement |
 | Other constraints | DRM files out of scope | Deferred (compliance note required before any capability is enabled) | Outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension, legal and takedown risk accepted by decision D0; endpoint breakage possible; neutral name and unofficial notice required; legal advice before public release |
 
-Sources for this matrix: `docs/compliance/deezer.md` (including §3.1, §6 and the G1 re-verification addendum §8), `docs/research/2026-12-26-deezer-api-status.md`, `docs/research/2026-12-26-native-clients-prior-art.md`, `docs/research/2026-12-26-legal-playback-sources.md`, `docs/research/2026-12-27-deezer-unofficial-interface.md`, `docs/research/2026-12-27-audio-stack.md` (§6 quality tiers), ADR 0006, ADR 0008, ADR 0015. Provider selection is recorded in `docs/g0/decision.md` §8 (trajectory E). OpenSubsonic/Subsonic is deferred (G0 decision D4, pending); Audius and Jamendo are not part of this revision and stay documented in the research notes as optional legal providers.
+Sources for this matrix: `docs/compliance/deezer.md` (including §3.1, §6 and the G1 re-verification addendum §8), `docs/research/2026-12-26-deezer-api-status.md`, `docs/research/2026-12-26-native-clients-prior-art.md`, `docs/research/2026-12-26-legal-playback-sources.md`, `docs/research/2026-12-27-deezer-unofficial-interface.md`, `docs/research/2026-12-27-audio-stack.md` (§6 quality tiers), ADR 0006, ADR 0008, ADR 0015. Provider selection is recorded in `docs/g0/decision.md` §8 (trajectory E). OpenSubsonic/Subsonic is optional later per the G0 decision D4 default (decision pending; not scheduled in M3); Audius is deferred (D4 default); Jamendo is not part of this revision and stays documented in the research notes as an optional legal provider.
 
 ## 7. Non-functional constraints (quantified at G1)
 

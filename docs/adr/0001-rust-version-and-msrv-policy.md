@@ -44,7 +44,7 @@
 | C2 Security and currency (25 %) | 4 | 2 | 5 |
 | C3 Dependency compatibility (20 %) | 5 | 4 | 5 |
 | C4 Cost and simplicity (20 %) | 4 | 5 | 5 |
-| **Weighted total** | **4.55** | **3.95** | **3.60** |
+| **Weighted total** | **4.55** | **4.05** | **3.60** |
 
 ## Decision
 
