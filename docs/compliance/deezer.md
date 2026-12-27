@@ -1,0 +1,136 @@
+# Deezer Developer Terms — Compliance Analysis
+
+- Analysis date: 2026-12-26
+- Revision: 2026-12-26 (decision D0) — unofficial Deezer provider accepted as a documented risk under amended AGENT.md R4; §3.1 and §6 revised, §7 extended
+- Scope: capabilities considered for Deezly, a native macOS Deezer client (open source, no revenue model, unofficial)
+- Related research notes: `docs/research/2026-12-26-deezer-api-status.md`
+- Related requirements: `SPEC.md` (REQ-203, REQ-206), `AGENT.md` §7.C, R4
+
+This document classifies each capability against Deezer's own published sources. It does not give legal advice. When a source is contradictory or inaccessible, the capability is classified conservatively.
+
+## 1. Sources (all accessed 2026-12-26)
+
+| Ref | Source | Date on page | URL |
+|---|---|---|---|
+| S1 | Terms of Use of Deezer for Developers | Last updated 27 October 2026 | https://developers.deezer.com/termsofuse |
+| S2 | Deezer for developers — Guidelines (key features, content access rules, available tools, streaming URL privacy, local storage policy) | No date displayed | https://developers.deezer.com/guidelines |
+| S3 | Deezer Logo Guidelines | No date displayed | https://developers.deezer.com/guidelines/logo |
+| S4 | Deezer FAQs For Developers (support article 360011538897) | Updated 14 May 2025 | https://support.deezer.com/hc/en-gb/articles/360011538897-Deezer-FAQs-For-Developers |
+| S5 | Deezer Community Manager reply: new API access creation disabled for individuals | Posted 19 October 2025 | https://en.deezercommunity.com/features-feedback-44/api-auth-impossible-80857 |
+| S6 | Deezer Community Manager reply: developer platform and public API "under review" | Posted 19 December 2026 | https://en.deezercommunity.com/features-feedback-44/permission-to-use-deezer-30-second-previews-in-a-music-quiz-game-app-not-video-83699 |
+| S7 | Deezer Community Manager reply: new application registrations not accepted | Posted 30 November 2026 | https://en.deezercommunity.com/features-feedback-44/request-for-permission-to-use-the-deezer-api-for-a-commercial-web-application-83619 |
+
+Note: S5 and S7 were quoted through secondary extraction on 2026-12-26 (quotes recorded in `docs/research/2026-12-26-deezer-api-status.md`); their pages were not opened directly by the agent.
+
+Secondary sources, used only to record claims that could not be confirmed:
+
+- kellnerd/harmony issue #299, 2026-12-21: https://github.com/kellnerd/harmony/issues/299 — claims a January 2027 shutdown of `developers.deezer.com` and of unauthenticated `api.deezer.com` access, and quotes a banner on `developers.deezer.com/myapps`. Not confirmed by any Deezer source.
+- Deezer Official Reddit reply: https://www.reddit.com/r/deezer/comments/1yprj8v/ — repeats the "reviewing the timeline and future approach" wording, no date.
+
+Sources that could not be read:
+
+- `https://developers.deezer.com/api`, `/api/oauth`, `/api/permissions` require a Deezer login for anonymous readers; full reference documentation, the complete OAuth scope list and numeric quotas are therefore not verified in this session.
+- `https://developers.deezer.com/myapps` closure banner is reported by secondary sources only.
+
+## 2. Re-verification of the initial findings in AGENT.md §7.C
+
+| Initial finding (AGENT.md §7.C) | Status | Evidence |
+|---|---|---|
+| Developer terms updated 27 October 2026 | Confirmed | S1 header: "Last updated: 27 October 2026" |
+| Access reserved to approved developers | Confirmed | S1 §I ("reserved to Developers who have been expressly selected and approved by DEEZER"), §II(a)–(b) (selective basis, discretionary approval) |
+| Private, non-commercial use | Confirmed | S1 §II(d), §III.1 ("limited to the private, personal and non-commercial purpose(s) described and approved"); no revenue directly or indirectly |
+| Sound recordings outside the Deezer widget forbidden | Confirmed | S1 §III.3: user access to sound recordings "whether excerpts or full-length" is "only authorised through the Deezer Widget, to the exclusion of any other use or access" |
+| On-demand streaming service forbidden | Confirmed | S1 §III.5 |
+| Local copies forbidden | Confirmed | S1 §III.4 (no local copy, no Content database); S2 "Local Storage/Offline Storage of audio data is strictly forbidden" |
+| Reverse engineering forbidden | Confirmed | S1 §III.10; §V (DRM circumvention) |
+| Public API gives 30-second previews only | Confirmed in guidance, contradicted by the binding Terms | S2: API row "30s. extract"; "no audio streaming available except 30s extracts"; S4: previews "because of legal reasons". But S1 §III.3 limits excerpts to the widget. Classified as Uncertain below. |
+| Full playback requires a partner agreement and dedicated SDKs | Partly confirmed | S1 §III opens with "Unless otherwise expressly agreed in writing"; S4: "There is no paid API, but if you'd like to partner with Deezer…", whitelisting "not possible, unless there is a commercial agreement", Native SDK "deprecated and Deezer no longer supports it". No partner SDK is publicly documented. |
+| Creation of new applications closed (November 2026) | Confirmed and corrected | Disabled for individuals since 19 October 2025 (S5); "not accepting new application registrations for API access" on 30 November 2026 (S7). No formal announcement found; `/myapps` banner unverified. |
+| Unauthenticated `api.deezer.com` shutdown reported for January 2027 | Not confirmed | S6 (19 December 2026) states only that Deezer "is currently reviewing the timeline and future approach regarding access to its developer platform and public API"; no date, no shutdown scope. Claim originates from secondary sources. Treat as unconfirmed; API availability is uncertain. |
+| Sources: termsofuse, guidelines, support FAQ, developer forum, harmony#299 | Confirmed with limits | FAQ and forum statements verified; `/api` reference pages login-gated; harmony#299 is secondary. |
+
+Additional findings not listed in AGENT.md §7.C:
+
+- S1 §III.2 forbids combining "any Content with visual or audiovisual images". The scope of this clause for album artwork shown in a player is not clear and needs confirmation.
+- S1 §III.7 forbids radio webcasting; §III.6 forbids games or separate businesses based on sound recordings.
+- S1 §III.8 forbids any use of Content for artificial intelligence or large language models, and text or data mining.
+- S1 §III.11 obliges the developer to inform users of the applicable conditions of use, including the private, non-commercial restriction on streaming.
+- S1 §II(c) requires developer credentials to be kept strictly confidential.
+- S4: storing artist and track names locally without audio is allowed ("Yes, it is possible"); storing Deezer images as cache is forbidden ("No, images are not allowed to be stored for legal reasons").
+- S4 and S1 §II(d), §II(g): a query quota exists; the numeric limit is not published on any accessible page. Community reports of 50 requests per 5 seconds are not verified.
+- S3: "Each application using Deezer API/SDKs must have to include a clearly visible Deezer Logo." This conflicts with a non-affiliated product identity unless an approved app uses the API under Deezer's own guidelines.
+- S1 §II(f), §VI: use of Deezer trademarks is governed by the guidelines at https://deezerbrand.com/ and must not suggest endorsement or association without written consent.
+
+## 3. Capability classification
+
+Classification: **Authorized and documented** (allowed by the sources, conditions stated), **Authorized to confirm** (appears allowed; a condition or a detail is not verified), **Uncertain** (sources conflict or are silent), **Forbidden** (prohibited by the terms).
+
+| Capability | Classification | Basis and conditions |
+|---|---|---|
+| Catalogue metadata (album, artist, track, search, chart, editorial, playlist, radio metadata) | Authorized and documented | S1 §II(d) lists the content categories; requires an approved developer account, private non-commercial use, and quota compliance. Registrations are currently closed (S5, S7). |
+| Minimal local cache of artist and track names for app operation | Authorized to confirm | S4 allows local storage of names without audio; S1 §III.4 forbids extracting Content into a separate database. Limit to an operational cache, not a catalogue database. |
+| Display of cover images from provider URLs (no local persistence) | Authorized to confirm | Images are served by the API; S4 forbids storing Deezer images as cache. Display only; no disk cache. |
+| 30-second preview playback via the API | Uncertain | S2 and S4 describe 30-second extracts returned by the API; S1 §III.3 (binding Terms, 27 October 2026) limits all sound recordings, excerpts included, to the Deezer Widget. Do not implement without written confirmation from Deezer. |
+| Full-track playback | Forbidden without written agreement | S1 §III.3 and §III.5; S4: no paid API, whitelisting only under a commercial agreement; Native SDK deprecated. Only possible under a separate written agreement. |
+| Deezer Widget / Plugins integration (web player) | Authorized to confirm | S1 §II(h), S2: allowed for approved apps that implement the required features (My Music, Mixes, Search) and the logo guidelines (S3). Technical feasibility in a native macOS app not verified. |
+| OAuth sign-in and account data (`basic_access`, `email`) | Authorized to confirm | S4 documents `connect.deezer.com/oauth/auth.php?app_id=…&redirect_uri=…&perms=basic_access,email`; S1 §II(c) requires confidential credentials; no PKCE or public-client flow documented; full scope list not verified. Requires an approved app. |
+| Playlist and favourite writes on the user's account | Authorized to confirm | S4 references the `manage_library` permission and `POST /user/me/playlists`; other scopes (e.g. `offline_access`, `delete_library`, `listening_history`) not verified because the reference is login-gated. |
+| Lyrics | Uncertain | Not listed among API content categories in S1 §II(d); no accessible source documents a lyrics capability. Treat as unsupported. |
+| Audio quality selection | Uncertain | S2 documents only 30-second extracts through the API and full tracks in a Premium widget context; no audio quality options are documented in accessible sources. |
+| Local audio cache / offline storage | Forbidden | S2: "Local Storage/Offline Storage of audio data is strictly forbidden"; S1 §III.4. |
+| Audio download or export | Forbidden | S1 §III.4; S2 streaming URL privacy; S1 §V. |
+| Local database of Deezer Content | Forbidden | S1 §III.4. |
+| Radio webcasting / continuous radio audio | Forbidden | S1 §III.7; radio metadata as a content category is covered by the metadata row. |
+| Combining Content with visual or audiovisual images | Forbidden (scope ambiguous) | S1 §III.2; clarification needed for album artwork in a player UI. |
+| AI training / text and data mining | Forbidden | S1 §III.8. |
+| Private endpoints, key extraction, reverse engineering, DRM or quota circumvention | Forbidden | S1 §III.10, §V; AGENT.md R4 (exception and guardrails in §3.1 and §6 after decision D0). |
+
+### 3.1 Unofficial Deezer provider — classifications under maintainer decision D0 (2026-12-26)
+
+On 2026-12-26 the maintainer answered decision D0 with Option 2 and approved amending AGENT.md R4 and §7.C (decision record: `docs/g0/goal-clarification.md` §8). The capabilities below remain **Forbidden by Deezer's terms**. They are recorded as **Forbidden by Deezer terms — accepted risk by dated maintainer decision**. This is not an authorisation from Deezer.
+
+| Capability (unofficial provider) | Classification | Basis and guardrails |
+|---|---|---|
+| Sign-in and session with the listener's own ARL session cookie | Forbidden by terms — accepted risk | No approved developer account (S1 §I–§II, S4 OAuth). Session stored only in the macOS Keychain, never logged (REQ-208, REQ-601). |
+| Account data (playlists, favourites, profile) through the undocumented web gateway | Forbidden by terms — accepted risk | S1 §III.1 private non-commercial use; §III.4 no Content database (only the user's own account data is shown). Minimal private surface (REQ-207). |
+| Full-track playback through encrypted media URLs and in-memory decryption | Forbidden by terms — accepted risk | S1 §III.3 (recordings only through the widget), §III.5 (no on-demand streaming), §III.10 (no reverse engineering), §V (no DRM circumvention). Own paid subscription only; audio in memory only; no download, export, or disk cache (REQ-209, REQ-210). The legal status of stream decryption is not settled. |
+| Listen reporting to Deezer for played tracks | Required by product guardrail | Sent as the web player does, so plays are reported as from an official client (REQ-210). |
+| Mix/Flow and other account features through the web gateway | Forbidden by terms — accepted risk, capability to verify | Allowed only if covered by the same decision and the minimal surface of REQ-207; otherwise declared unsupported. |
+| Audio quality above subscription entitlement, ad skipping | Forbidden | Not implemented (REQ-210). |
+| Catalogue metadata and search through public `api.deezer.com` | Uncertain | Secondary tests (2026-12-21) report unauthenticated reads working; not a sanctioned surface for a third-party app. Used where it works, with fallback to the account gateway or declared unsupported. |
+
+## 4. Status of the Deezer developer platform and public API at session date
+
+- New application registrations are closed (S7, 30 November 2026); creation of new API access for individuals was disabled on 19 October 2025 (S5).
+- On 19 December 2026, Deezer stated that it is "currently reviewing the timeline and future approach regarding access to its developer platform and public API" and that the regular listener service is not affected (S6).
+- The claimed January 2027 shutdown of the portal and of unauthenticated API access is not confirmed by any Deezer page, status entry, or announcement found on 2026-12-26. The live staff reply contains no date.
+- Consequence: the unauthenticated API may continue to respond (secondary tests), but Deezly must not depend on it. Any Deezer integration requires an approved account and is subject to change without notice (S1 §VIII: Deezer may modify or discontinue the Services at any time).
+
+## 5. Authentication in an open-source client
+
+- S1 §II(c) requires Developer credentials to remain confidential and forbids sharing or transferring them. A shared client secret cannot be shipped in an open-source binary.
+- The documented login flow (S4) uses a Deezer `app_id` and redirect URI; token exchange documentation (`/api/oauth`) is login-gated. No PKCE or public-client flow was found in accessible sources. Not verified: whether Deezer supports a public-client flow without a secret.
+- An approved application belongs to the developer account holder. Deezly can therefore offer a Deezer provider only in a "bring your own approved credentials" mode, with credentials stored in the macOS Keychain, or remain without a Deezer sign-in. A server intermediary that holds a secret is out of scope and would need an explicit decision (AGENT.md §7.C).
+
+## 6. Rules adopted for Deezly (revision 2026-12-26 after decision D0)
+
+Decision D0 (2026-12-26, `docs/g0/goal-clarification.md` §8): the maintainer amended AGENT.md §1, R4, and §7.C to allow the Deezer provider to use Deezer's undocumented web-player interface under guardrails. Rules 1–4 of the first version (provider disabled by default; previews and full playback unimplemented; no private interface) are superseded for the Deezer provider by the following rules; the private-interface prohibition still applies to every other provider.
+
+1. The Deezer provider is the primary provider and is unofficial; AGENT.md R4 exception and SPEC REQ-206 to REQ-211 apply.
+2. The session cookie (ARL) is stored only in the macOS Keychain and never logged; the decryption key is obtained at runtime from Deezer's web player, never hard-coded, persisted, or committed.
+3. No audio is written to disk; no download or export exists; decrypted audio lives in memory only; no catalogue database is built; cover images are not cached on disk.
+4. Private interface calls are limited to the minimal surface of REQ-207; catalogue uses the public API where it works; rate limiting is active; listen reports are sent for played tracks.
+5. Paid accounts only; playback is limited to the subscription entitlement; no ad skipping; no quality above entitlement.
+6. Unsupported or unattempted capabilities are declared unsupported; the interface stays coherent without them.
+7. Branding: no Deezer logo or trademark outside Deezer's guidelines; neutral public name; prominent "unofficial, not affiliated with Deezer" notice.
+8. Any other provider follows the original rule: only capabilities authorised in writing; no private endpoint, key extraction, reverse engineering, DRM or quota circumvention.
+9. This analysis is re-verified at G1 and whenever Deezer changes its terms or interface. The latest Terms are binding from publication (S1).
+
+## 7. Open compliance questions
+
+- Q-C1: Does S1 §III.3 (recordings only through the widget) override the 30-second previews described in S2/S4 for an approved API application? Written confirmation from Deezer is required.
+- Q-C2: What is the scope of S1 §III.2 ("No combination with visual or audiovisual content") for album artwork and user-interface graphics?
+- Q-C3: The working name "Deezly" is derived from "Deezer". S1 §III.1 and §XI prohibit association or implied partnership with third-party brands without consent, and §VI protects the Deezer trademark. Renaming before any public announcement is recommended.
+- Q-C4: Does Deezer offer an OAuth public-client flow (PKCE) for native apps? Not verified; reference docs are login-gated.
+- Q-C5: What are the numeric API quotas? Not verified; the linked page is login-gated.
+- Q-C6: Legal review of stream decryption and of a public repository for the unofficial provider: recommended before any public release (decision D0 risk note).

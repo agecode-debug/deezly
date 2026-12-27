@@ -1,0 +1,17 @@
+# macOS and tool artefacts
+.DS_Store
+*.swp
+*~
+
+# Local Freebuff workspace metadata
+.freebuff/
+
+# Rust build output (product workspace and isolated spikes)
+target/
+spikes/**/target/
+
+# Editor and coverage output
+.idea/
+.vscode/
+*.profraw
+*.profdata
