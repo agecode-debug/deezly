@@ -1,6 +1,6 @@
 # STATE.md — Deezly
 
-- Last updated: 2026-12-27 (session 5)
+- Last updated: 2026-12-27 (session 6)
 - Current phase: Phase 1 — gate G1 (architecture). G0 was validated and closed on 2026-12-27 (decision D1). The G1 dossier is complete and submitted for maintainer validation. No product code has been written (AGENT.md §13).
 - Session opening note (session 1): `STATE.md`, `SPEC.md`, and ADRs did not exist at session start; the folder contained only `AGENT.md`. The session opened Phase 0 (§12).
 
@@ -42,7 +42,7 @@ Maintainer request: « valide G0 et fais G1 ».
 Done:
 
 - **G0 validated (D1)** and closed; recorded in `docs/g0/report.md` §7.
-- **D5 executed**: `git init -b main`; local identity `Sacha <sacha@deezly.local>`; branch `docs/phase-0-g0`; commit `20ff52d` (`docs(g0): add phase 0 deliverables and gate report`, 17 files, `.gitignore` included); `main` and `docs/phase-0-g0` at the same commit; branch `docs/phase-1-g1` created for this phase. No remote configured; repository stays private until legal advice.
+- **D5 executed**: `git init -b main`; local identity `Sacha <99119244+agecode-debug@users.noreply.github.com>` (changed in session 6); branch `docs/phase-0-g0`; commit `1cdad1a` (`docs(g0): add phase 0 deliverables and gate report`, 17 files, `.gitignore` included); `main` and `docs/phase-0-g0` at the same commit; branch `docs/phase-1-g1` created for this phase. No remote configured; repository stays private until legal advice.
 - Re-verified Deezer primary pages on 2026-12-27 before G1: developer terms HTTP 200 ("Last updated: 27 October 2026"), FAQ HTTP 200, audio quality tiers 128/320/1411 kb/s, HiFi web player up to 24-bit/192 kHz (2026-10-14). Recorded in `docs/compliance/deezer.md` §8; classifications unchanged.
 - Wrote five research notes dated 2026-12-27: `ui-stack-and-macos-integration`, `rust-dependencies`, `audio-stack`, `platform-distribution-ci`, `deezer-unofficial-interface`.
 - Built and ran two isolated spikes in `spikes/` (not product code):
@@ -80,5 +80,16 @@ Open questions and blockers:
 - Repository is local and private; no remote; no public release before legal advice (Q-C6).
 - Not verified at G1: runtime UI behaviour, VoiceOver, start/memory/CPU/energy/frame budgets and first sound (no product code; first measurement M4); 120 Hz (no 120 Hz display on the reference machine); launch on a real macOS 15 machine; ad-hoc signing with Hardened Runtime and sandbox on a CommandLineTools-only machine; Keychain item accessibility class in security-framework 3.7.0 and Keychain inside a sandboxed bundle; minimum macOS of egui/eframe; rubato resampling and cpal device-change paths; the entire Deezer live protocol (gateway methods, media URL shape, key location and extraction, fingerprint, decryption layout, listen report timing, quality ids, entitlement fields, expiry signal) — M3 gate with the maintainer's paid account, outside CI; whether a Developer ID membership exists; actual third-party notice tool.
 - Risk: if the M3 live check contradicts a guardrail assumption in ADR 0015, work stops and the divergence is reported (R3, R12).
+
+### 2026-12-27 — Session 6 — Commit identity and history hygiene
+
+Maintainer responses to the open-source convention audit: commits use their GitHub account; no AI attribution trailer in commit messages; DCO sign-off stays planned for M1 (ADR 0011).
+
+Done:
+
+- Repository identity set to `Sacha <99119244+agecode-debug@users.noreply.github.com>` (GitHub account `agecode-debug`, noreply address). The global git configuration was not changed.
+- Rewrote the three existing commits to remove the `Generated with Freebuff` trailer and use this address: `20ff52d` → `1cdad1a` (Phase 0), `9d2b521` → `d83d752` (G1 dossier), `cca7e70` → `06a95f3` (G1 audit findings). Messages, trees, and dates are unchanged otherwise; old objects were pruned.
+- Updated commit references in `STATE.md`, `CHANGELOG.md`, `docs/g0/report.md`, and `docs/g1/report.md`.
+- The uncommitted `README.md` draft is not in the tree; README remains an M1 deliverable (ROADMAP M1 criterion 4).
 
 Next action: maintainer answers G1-D1 to G1-D5. After G1 validation, write the M1 execution plan in `STATE.md` (AGENT.md §3.2) and, once validated, execute M1: install Rust 1.101.0, create the 10-crate workspace skeleton with workspace lints, `.cargo/config.toml` (deployment target 15.0), CI workflow (`macos-26`), license files and open-source drafts (LICENSE-MIT, LICENSE-APACHE, README with unofficial notice, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY), `.gitleaks.toml`, `deny.toml`, traceability table (`docs/verification/traceability.md`), and `scripts/bundle.sh`. No product feature code before the M1 plan is validated.
