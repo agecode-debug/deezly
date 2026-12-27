@@ -1,0 +1,6 @@
+title = "Deezly secret scan configuration"
+
+# Use the default gitleaks rules. Do not add allowlists for real-looking
+# secrets; test fixtures must use synthetic values only (REQ-208, ADR 0015).
+[extend]
+useDefault = true
