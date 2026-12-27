@@ -28,8 +28,8 @@ gitleaks git --config .gitleaks.toml --redact --no-banner
 
 - Branch from `main`: `feat/<scope>`, `fix/<scope>`, `docs/<scope>`, or `chore/<scope>`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `docs(adr): add ADR 0017`, `feat(domain): add queue rules`. Pull request titles are checked by the `pr-title` workflow.
-- Sign off every commit: `git commit -s` adds `Signed-off-by`. This is the Developer Certificate of Origin; there is no CLA. Contributions are inbound = outbound under MIT OR Apache-2.0.
-- One topic per pull request. `main` stays buildable. Direct pushes are disabled; required checks are `ci` and `pr-title`.
+- Sign off every commit: `git commit -s` adds `Signed-off-by`. This is the Developer Certificate of Origin; there is no CLA. Contributions are inbound = outbound under MIT OR Apache-2.0. The `dco` check verifies the trailer on every commit of a pull request.
+- One topic per pull request. `main` stays buildable. Direct pushes are disabled; required checks are `ci`, `pr-title` and `dco`.
 - Reference the requirement (`REQ-xxx`) or ADR that a commit applies when one exists.
 
 ## Decisions and documentation
