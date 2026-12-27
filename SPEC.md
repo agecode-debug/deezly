@@ -1,9 +1,9 @@
 # SPEC.md — Deezly
 
-- Version: 0.2.2 (G1 validated; M1 in progress)
+- Version: 0.2.2 (G1 validated; M1 ready to close — to ratify)
 - Date: 2026-12-27
 - Status: Validated at G1 by maintainer decisions G1-D1 and G1-D2 on 2026-12-27 (SPEC 0.2; `docs/g1/report.md` §7). Version 0.1.1 (G0, revised, 2026-12-26) was validated by maintainer decision D1 on 2026-12-27.
-- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidated the capability matrix (§6), quantified the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and added the target architecture (§10). Version 0.2.1 recorded G1 validation and updated the repository-visibility constraint and the ADR statuses under ADR 0016. Version 0.2.2 updates REQ-211 and the §6 constraint for the public product name Deezly (ADR 0017); no requirement was added or removed (48 REQ, 12 NFR).
+- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidated the capability matrix (§6), quantified the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and added the target architecture (§10). Version 0.2.1 recorded G1 validation and updated the repository-visibility constraint and the ADR statuses under ADR 0016. Version 0.2.2 updates REQ-211, O4, N5 and the §6 constraint for the public product name Deezly (ADR 0017); no requirement was added or removed (48 REQ, 12 NFR).
 - Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0017 (`docs/adr/`), all Accepted; repository visibility: ADR 0016; public name: ADR 0017.
 
 ## 1. Purpose and scope
@@ -17,7 +17,7 @@ Deezly is a native remake of the Deezer desktop client for macOS, written in Rus
 - O1 — Native macOS application with a Rust core; UI technology fixed by a G1 ADR.
 - O2 — Provider-agnostic domain core and capability model; adding or removing a provider touches only its module and registration.
 - O3 — Full Deezer playback (catalogue, search, playlists, favourites, queue, playback) for the signed-in listener's own paid subscription — the primary product goal.
-- O4 — Guardrails by construction: session cookie only in the Keychain; no secret or key in the repository; decryption key obtained at runtime; audio only in memory; no download or export; listen reports; rate limiting; paid accounts only; unofficial notice; neutral public name (AGENT.md R4; REQ-206 to REQ-211).
+- O4 — Guardrails by construction: session cookie only in the Keychain; no secret or key in the repository; decryption key obtained at runtime; audio only in memory; no download or export; listen reports; rate limiting; paid accounts only; unofficial notice; public name Deezly (ADR 0017, brand and trademark risk accepted) without implying affiliation (AGENT.md R4; REQ-206 to REQ-211).
 - O5 — macOS quality: menus, shortcuts, Now Playing and media keys, dark/light mode, accessibility, French and English.
 - O6 — Engineering showcase: traceable requirements, ADRs with sources, automated checks in CI, dated manual verification, measured budgets, explicit decision and risks.
 - O7 — Legal secondary providers available through the same provider contract as fallback: local library in M3; OpenSubsonic/Subsonic optional later (G0 decision D4 pending, not scheduled in M3); Audius deferred (D4 default).
@@ -28,7 +28,7 @@ Deezly is a native remake of the Deezer desktop client for macOS, written in Rus
 - N2 — No audio written to disk, no download or export, no local copies of streamed content.
 - N3 — No telemetry, advertising, remote error reporting by default, own accounts, or server component; no revenue model.
 - N4 — No Windows, Linux, or mobile targets in v1; no cloud backend.
-- N5 — No Deezer affiliation, Deezer logo, or brand misuse; neutral public name before release; prominent "unofficial, not affiliated with Deezer" notice.
+- N5 — No Deezer affiliation, Deezer logo, or brand misuse; public name Deezly (ADR 0017, brand risk accepted); prominent "unofficial, not affiliated with Deezer" notice.
 - N6 — No lyrics scraping and no social features in v1.
 - N7 — No circumvention beyond the single dated Deezer exception (AGENT.md R4); for every other provider, only capabilities authorised by its terms in writing.
 
@@ -201,7 +201,7 @@ Budgets are targets verified by dated measurement; the protocol, reference machi
 ## 9. Traceability and change control
 
 - Requirements use stable identifiers `REQ-xxx`; non-functional constraints use `NFR-xxx`. Removed requirements are never renumbered.
-- Revision 0.2.2 (2026-12-27): REQ-211 and the §6 constraint updated for the public product name "Deezly" (ADR 0017, brand risk accepted). Requirements unchanged: 48 REQ, 12 NFR; no requirement removed or renumbered.
+- Revision 0.2.2 (2026-12-27): REQ-211, O4, N5 and the §6 constraint updated for the public product name "Deezly" (ADR 0017, brand risk accepted). Requirements unchanged: 48 REQ, 12 NFR; no requirement removed or renumbered.
 - Revision 0.2 (2026-12-27): G1 revision. Capability matrix consolidated with Deferred/Unsupported statuses and G1 decisions (§6); NFR-003 budgets quantified and other NFRs made concrete (§7); target architecture added (§10); header updated. Requirements unchanged: 48 REQ, 12 NFR; no requirement removed or renumbered.
 - Revision 0.1.1 (2026-12-26): REQ-203, REQ-205, REQ-206 revised; REQ-207, REQ-208, REQ-209, REQ-210, REQ-211 added; REQ-502 revised; objectives, non-objectives, glossary, capability matrix, and compliance section updated after decision D0. No requirement removed or renumbered.
 - The test and verification mapping (AGENT.md §10.1) is completed from M1 in the milestone plan and checked at each milestone end.

@@ -103,4 +103,5 @@ Maintainer decision of 2026-12-27: **D1 answered — validate G0 and trajectory 
 ## 9. Addendum — public product name (2026-12-27)
 
 - **D3 answered**: the maintainer chose to keep "Deezly" as the public product name ("Moi je préfer Deezly"), after being informed that the name is derived from "Deezer" and that this accepts a brand and trademark risk (Q-C3). ADR 0017 (`docs/adr/0017-public-product-name-deezly.md`) records the decision and its guardrails. The earlier plan of a neutral public name before any public announcement is superseded for the name only; the unofficial, non-affiliated notice and the avoidance of Deezer logos remain required.
+- This decision supersedes every earlier "neutral public name before public announcement" wording in G0 deliverables (project letter, goal clarification, this report).
 - **D4** (secondary legal providers) is still open (default: local library in M3, OpenSubsonic optional later, Audius deferred).
