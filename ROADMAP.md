@@ -1,8 +1,8 @@
 # ROADMAP.md — Deezly
 
-- Version: 0.2.4 (M1 closed; M2 plan validated, M2 in progress)
+- Version: 0.2.5 (M1 closed; M2 ready to close — to ratify)
 - Date: 2026-12-27
-- Status: G0, G1 and M1 closed on 2026-12-27 (G1-D1, G1-D2, M1-R1; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). M1 was ratified and closed by the maintainer on 2026-12-27 (decision M1-R1); the outcomes of decisions M1-R1 to M1-R4 and the evidence are in `docs/verification/m1-report.md`. The M2 plan is written in `STATE.md` (session 10) and was validated by the maintainer on 2026-12-27 (session 11, "Je valide"); M2 is in progress. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure; 0.2.3 recorded M1 closure and the M2 plan; 0.2.4 records the M2 validation.
+- Status: G0, G1 and M1 closed on 2026-12-27 (G1-D1, G1-D2, M1-R1; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). M1 was ratified and closed by the maintainer on 2026-12-27 (decision M1-R1); the outcomes of decisions M1-R1 to M1-R4 and the evidence are in `docs/verification/m1-report.md`. The M2 plan was written in `STATE.md` (session 10) and validated by the maintainer on 2026-12-27 (session 11, "Je valide"); increments 1–6 are executed and M2 is ready to close — to ratify; the end-of-milestone report is `docs/verification/m2-report.md` and only the maintainer closes a milestone (AGENT.md §10.2). Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure; 0.2.3 recorded M1 closure and the M2 plan; 0.2.4 recorded the M2 validation; 0.2.5 records M2 execution complete and ready to close — to ratify.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
@@ -46,7 +46,7 @@
   3. A second local or test provider is added by touching only its module and its registration (proof of AGENT.md §7.A); core and interface unchanged.
   4. Capability model tests show that unsupported capabilities hide or disable actions with an explanation.
   5. CI passes with no real network access and no real credentials.
-- **Status**: In progress — plan written in `STATE.md` (session 10) and validated by the maintainer on 2026-12-27 (session 11); increments 1–6 executed on `feat/` branches with one pull request each.
+- **Status**: Ready to close — to ratify — plan written in `STATE.md` (session 10) and validated by the maintainer on 2026-12-27 (session 11); increments 1–6 executed on `feat/` branches with one pull request each (PRs #6–#11); all five exit criteria demonstrated with evidence in `docs/verification/m2-report.md` §3 and concrete tests in `docs/verification/traceability.md`; decisions M2-R1 and M2-R2 await the maintainer; only the maintainer closes the milestone (AGENT.md §10.2).
 
 ## M3 — First real providers: Deezer (primary) and local library (secondary)
 
