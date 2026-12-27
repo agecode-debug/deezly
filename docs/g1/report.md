@@ -6,7 +6,7 @@
 
 ## 1. Summary (five lines)
 
-1. G0 was validated on 2026-12-27 (decision D1, `docs/g0/report.md` §7) and Phase 0 was committed to git (`1cdad1a`); this phase produced the architecture dossier only, with no product code.
+1. G0 was validated on 2026-12-27 (decision D1, `docs/g0/report.md` §7) and Phase 0 was committed to git (`0fc25b8`; hash after the session 10 history rewrite); this phase produced the architecture dossier only, with no product code.
 2. Seventeen ADRs (0001–0017, all **Accepted**, §6–§8) fix the toolchain (Rust 1.101.0), a 10-crate workspace, a Tokio runtime with a single supervisor actor, an egui/eframe 0.38.1 interface with narrow macOS integration crates, Symphonia + cpal + rubato + rtrb audio, a capability-based provider contract, Keychain-only ARL storage, a bounded metadata cache with no audio or images on disk, SQLite storage, no telemetry, the MIT OR Apache-2.0 license, GitHub Actions on `macos-26`, an ad-hoc signed sandboxed bundle without updater, macOS 15+ arm64, the unofficial Deezer provider under guardrails, the public repository without prior legal advice (ADR 0016), and the public name Deezly (ADR 0017).
 3. Non-functional budgets are quantified (NFB-01 to NFB-13) with a reproducible protocol in `docs/verification/nfr-budgets.md`; no product budget is measured yet, and the only measured baseline is the UI spike release binary at 14,883,344 bytes (14.2 MiB).
 4. Two isolated spikes compile and pass on the reference machine: `ui-smoke` (eframe 0.38.1) builds a release arm64 binary; `stack-smoke` passes 10/10 checks (Keychain round-trip, cpal silent stream, SQLite `user_version`, Symphonia WAV decode, MD5, synthetic Blowfish-CBC, Tokio/reqwest/async-trait/rtrb/zeroize). No request was sent to Deezer.

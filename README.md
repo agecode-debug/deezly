@@ -8,7 +8,7 @@ Deezly is a native macOS music client written in Rust. It is an unofficial Deeze
 
 ## Status
 
-Early development. Gate G1 (architecture) is closed: the architecture, non-functional budgets, threat model, and ADRs 0001–0017 are accepted. Milestone M1 provides the empty workspace skeleton, license files, CI configuration, and the bundle script. **No usable application exists yet**: playback, the interface, and the Deezer provider arrive in later milestones (see [ROADMAP.md](ROADMAP.md)).
+Early development. Gate G1 (architecture) is closed: the architecture, non-functional budgets, threat model, and ADRs 0001–0017 are accepted. Milestone M1 (closed 2026-12-27) provides the empty workspace skeleton, license files, CI configuration, and the bundle script; the M2 plan (domain core and provider contract) awaits validation. **No usable application exists yet**: playback, the interface, and the Deezer provider arrive in later milestones (see [ROADMAP.md](ROADMAP.md)).
 
 ## Important risks
 
