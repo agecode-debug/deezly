@@ -1,6 +1,6 @@
 # ADR 0010 — Telemetry and Diagnostics
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC REQ-602, REQ-603, NFR-004, NFR-011; AGENT.md §9; ADR 0007, ADR 0009, ADR 0015
 - Evidence: `docs/research/2026-12-27-rust-dependencies.md`, `docs/research/2026-12-27-deezer-unofficial-interface.md` §4

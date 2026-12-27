@@ -1,6 +1,6 @@
 # ADR 0015 — Unofficial Deezer Provider under Guardrails
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: AGENT.md R4 (exception), §7.C; SPEC O3, O4, N3, N5, REQ-203, REQ-205–REQ-211, REQ-307, REQ-603; ADR 0002, ADR 0003, ADR 0005, ADR 0006, ADR 0007, ADR 0008, ADR 0010, ADR 0012
 - Evidence: `docs/compliance/deezer.md` (§3, §3.1, §6), `docs/research/2026-12-27-deezer-unofficial-interface.md`, `docs/research/2026-12-27-audio-stack.md` §6–§7, `docs/research/2026-12-27-rust-dependencies.md`, `docs/research/2026-12-27-prototypes.md`, `docs/g0/goal-clarification.md` §8

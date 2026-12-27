@@ -1,6 +1,6 @@
 # ADR 0011 — Project License and Dependency License Policy
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decisions G1-D1 and G1-D2, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC NFR-010, REQ-801, REQ-803; AGENT.md §8.1, §8.4, §9; ADR 0001, ADR 0012, ADR 0013
 - Evidence: `docs/research/2026-12-27-rust-dependencies.md`, `docs/research/2026-12-27-platform-distribution-ci.md`, `docs/g0/report.md` §4

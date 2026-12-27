@@ -10,7 +10,7 @@
 2. AGENT.md §1, R4, and §7.C were amended with a dated note; guardrails are specified as REQ-206 to REQ-211 in SPEC 0.1.1 (Keychain-only session, no secret or key in the repo, runtime key retrieval, in-memory audio, no download or export, listen reports, rate limiting, paid accounts only, unofficial notice, neutral name).
 3. Deezer facts are unchanged: developer terms (2026-10-27) forbid recordings outside the widget, on-demand streaming, reverse engineering, and DRM circumvention; registrations are closed (2026-11-30); the platform is "under review" (2026-12-19); full playback is partner-only. The undocumented interface is classified Forbidden by Deezer terms and accepted as a documented risk by dated maintenance decision.
 4. Phase 0 deliverables were revised: project letter, SPEC 0.1.1 (48 REQs), ROADMAP 0.1.1 (Deezer provider first in M3, local library secondary), compliance analysis (§3.1, §6), decision dossier (trajectory E adopted), ADR plan (ADR 0015 added), STATE.
-5. Next: the maintainer validates revised G0 and answers D1–D5; then Phase 1 (G1) produces ADRs 0001–0015, budgets, SPEC 0.2, threat model, and required prototypes. No product code before G1 validation. Keep the repository private and seek legal advice before any public release.
+5. Next: the maintainer validates revised G0 and answers D1–D5; then Phase 1 (G1) produces ADRs 0001–0015, budgets, SPEC 0.2, threat model, and required prototypes. No product code before G1 validation. Keep the repository private and seek legal advice before any public release (superseded by §8 and ADR 0016: repository public without prior legal advice).
 
 ## 2. Decisions requested from the maintainer
 
@@ -23,7 +23,7 @@ Decision D0 was answered on 2026-12-26 (Option 2, recorded in `docs/g0/goal-clar
 | D2 | Deezer test account for manual checks | (a) maintainer uses their own paid Deezer account for dated manual checks only, never committed or logged; (b) no account available, Deezer manual checks stay unchecked | **(a)**; required for the M3 manual check |
 | D3 | Product name and branding | (a) neutral public name chosen before any public announcement, "Deezly" as working name only; (b) other | **(a)**; avoids implied affiliation |
 | D4 | Secondary legal providers | Local library (M3), OpenSubsonic/Subsonic (optional), Audius (deferred) | **local library in M3**, OpenSubsonic optional in M4+, Audius deferred |
-| D5 | Repository setup and visibility | (a) initialise git at G0 validation, commit on a branch with a Conventional Commit, keep the repository private until legal advice; (b) other | **(a)**; the folder is not a git repository today |
+| D5 | Repository setup and visibility | (a) initialise git at G0 validation, commit on a branch with a Conventional Commit, keep the repository private until legal advice (visibility part superseded by §8 and ADR 0016); (b) other | **(a)**; the folder is not a git repository today |
 
 ## 3. Evidence — deliverables and verification status
 
@@ -49,12 +49,12 @@ Decision D0 was answered on 2026-12-26 (Option 2, recorded in `docs/g0/goal-clar
 
 ## 4. Risks and open questions
 
-- **R1 — Legal and account risk of the unofficial provider**: outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension possible; legal status of stream decryption unsettled; a public repository could attract legal requests or takedowns beyond suspension (Deezer's 2021 DMCA notice targeted download tools). Mitigation: guardrails REQ-206 to REQ-211, repository private until legal advice, dated decision and disclaimer, legal fallback providers.
+- **R1 — Legal and account risk of the unofficial provider**: outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension possible; legal status of stream decryption unsettled; a public repository could attract legal requests or takedowns beyond suspension (Deezer's 2021 DMCA notice targeted download tools). Mitigation: guardrails REQ-206 to REQ-211, repository private until legal advice, dated decision and disclaimer, legal fallback providers (repository-visibility mitigation superseded by §8 and ADR 0016).
 - **R2 — Undocumented interface fragility**: Deezer can change or block endpoints at any time. Mitigation: isolated provider layer, mock/fixture tests, fallback to local library and OpenSubsonic.
 - **R3 — Deezer official API status**: registrations closed, future under review, January 2027 shutdown unconfirmed. The unofficial route does not depend on the developer portal registration, but public API availability for catalogue data may change; the provider falls back to the account gateway or declares the capability unsupported.
 - **R4 — Identity and branding**: neutral public name before any public announcement; prominent "unofficial, not affiliated with Deezer" notice; no Deezer logo misuse.
-- **R5 — Public showcase framing**: a reader may judge the project by its choice to use an undocumented interface. The repository must state the decision, guardrails, and risks plainly; M5 requires legal advice obtained or public release deferred.
-- **R6 — Repository**: the folder is not a git repository; history is part of the showcase (AGENT.md §8.3) and of the dated-decision trail. Mitigation: D5 (private repository at first).
+- **R5 — Public showcase framing**: a reader may judge the project by its choice to use an undocumented interface. The repository must state the decision, guardrails, and risks plainly; M5 requires legal advice obtained or public release deferred (superseded by §8 and ADR 0016).
+- **R6 — Repository**: the folder is not a git repository; history is part of the showcase (AGENT.md §8.3) and of the dated-decision trail. Mitigation: D5 (private repository at first; superseded by §8 and ADR 0016).
 - **Open questions to resolve at G1 (prototypes allowed if isolated)**: actual request/response shapes of the undocumented interface (with the maintainer's own paid account, not in CI); ARL sign-in flow and expiry handling; decryption key retrieval method and fingerprint check; listen reporting call; rate limits; audio quality options per plan; Mix/Flow; lyrics; whether free accounts can browse metadata.
 
 ## 5. Phase 1 (G1) ADR plan — not yet written
@@ -89,7 +89,13 @@ The maintainer reviews this revised report, answers D1–D5, and validates G0. A
 
 Maintainer decision of 2026-12-27: **D1 answered — validate G0 and trajectory E** (revised deliverables as written, `docs/g0/decision.md` §8). Gate G0 is closed.
 
-- **D5 executed** on 2026-12-27: `git init -b main`, local identity `Sacha <99119244+agecode-debug@users.noreply.github.com>`, branch `docs/phase-0-g0`, commit `1cdad1a` (`docs(g0): add phase 0 deliverables and gate report`, 17 files, `.gitignore` included); `main` and `docs/phase-0-g0` point to the same commit. The identity and commit hash were updated by the history rewrite recorded in `STATE.md` (session 6). No remote is configured; the repository stays local and private until legal advice.
+- **D5 executed** on 2026-12-27: `git init -b main`, local identity `Sacha <99119244+agecode-debug@users.noreply.github.com>`, branch `docs/phase-0-g0`, commit `1cdad1a` (`docs(g0): add phase 0 deliverables and gate report`, 17 files, `.gitignore` included); `main` and `docs/phase-0-g0` point to the same commit. The identity and commit hash were updated by the history rewrite recorded in `STATE.md` (session 6). No remote is configured; the repository stays local and private until legal advice (superseded by §8: public without prior legal advice, ADR 0016).
 - **D2** (paid Deezer account for the M3 manual check): still to be provided by the maintainer at M3; never committed or logged.
 - **D3** (neutral public name before any public announcement) and **D4** (secondary legal providers: local library in M3, OpenSubsonic optional later, Audius deferred): carried unchanged into G1 as open items; not re-decided.
 - Phase 1 (G1) opened on branch `docs/phase-1-g1`; its dossier is `docs/g1/report.md`. No product code was written.
+
+## 8. Addendum — repository visibility (2026-12-27)
+
+- On 2026-12-27 the maintainer answered the repository-visibility question raised in `docs/g1/report.md` §6: they have no legal advice and decided to make the repository public immediately, without prior legal advice (`STATE.md` session 8).
+- ADR 0016 (`docs/adr/0016-public-repository-without-prior-legal-advice.md`) records this dated accepted-risk decision and supersedes the "repository private until legal advice" mitigation in R1, the M5 "legal advice obtained or public release deferred" condition in R5, and the related statements in this report, the project letter, the compliance analysis (Q-C6, §8), the threat model, ROADMAP, SPEC §6 and ADRs 0011, 0012, 0013 and 0015. The risk itself is unchanged and remains accepted.
+- Opening conditions (AGENT.md §8.4 open-source files, neutral public name from D3, full-history secret scan) are in ADR 0016 and the M1 plan in `STATE.md`.

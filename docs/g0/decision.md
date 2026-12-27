@@ -132,3 +132,7 @@ The scores in §4 were defined while AGENT.md R4 forbade private interfaces; the
 - **Positive**: the stated goal is met (full Deezer playback in a native Rust client); multi-provider architecture and legal fallbacks are kept.
 - **Negative**: accepted legal and account risk; public showcase needs a careful disclaimer; no Deezer partner support; dependencies on undocumented behaviour.
 - **Accepted debt**: fixture and mock maintenance for the private interface; legal review pending before public release.
+
+### Update (2026-12-27)
+
+The maintainer decided to make the repository public without prior legal advice; this supersedes the conditions in this section that require legal advice and a private repository before public release (ADR 0016; `docs/g0/report.md` §8).

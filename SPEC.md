@@ -1,10 +1,10 @@
 # SPEC.md — Deezly
 
-- Version: 0.2 (G1)
+- Version: 0.2.1 (G1 validated)
 - Date: 2026-12-27
-- Status: Submitted for G1 validation (AGENT.md §3.2, §13). Version 0.1.1 (G0, revised, 2026-12-26) was validated by maintainer decision D1 on 2026-12-27.
-- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidates the capability matrix (§6), quantifies the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and adds the target architecture (§10). No requirement was removed or renumbered (48 REQ, 12 NFR).
-- Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0015 (`docs/adr/`); ADR 0013 and ADR 0014 are Accepted, the others are Proposed (`docs/g1/report.md` §6).
+- Status: Validated at G1 by maintainer decisions G1-D1 and G1-D2 on 2026-12-27 (SPEC 0.2; `docs/g1/report.md` §7). Version 0.1.1 (G0, revised, 2026-12-26) was validated by maintainer decision D1 on 2026-12-27.
+- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidated the capability matrix (§6), quantified the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and added the target architecture (§10). Version 0.2.1 records G1 validation and updates the repository-visibility constraint and the ADR statuses under ADR 0016; no requirement changed (48 REQ, 12 NFR).
+- Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0016 (`docs/adr/`), all Accepted; repository visibility: ADR 0016.
 
 ## 1. Purpose and scope
 
@@ -155,7 +155,7 @@ Consolidated at G1, status as of 2026-12-27 (revision 0.2). Legend: **Supported*
 | Offline audio cache on disk | n/a (files are local) | Deferred | Forbidden (product guardrail: never on disk; ADR 0008) |
 | Listen reporting | n/a | Deferred | Supported — required: one report per played track that qualifies, sent through the gateway (ADR 0015) |
 | Use constraints | None | Deferred | Personal, non-commercial use; unofficial client; paid accounts only; no download or export; no ad skipping; no quality above entitlement |
-| Other constraints | DRM files out of scope | Deferred (compliance note required before any capability is enabled) | Outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension, legal and takedown risk accepted by decision D0; endpoint breakage possible; neutral name and unofficial notice required; legal advice before public release |
+| Other constraints | DRM files out of scope | Deferred (compliance note required before any capability is enabled) | Outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension, legal and takedown risk accepted by decision D0; endpoint breakage possible; neutral name and unofficial notice required; repository public without prior legal advice (ADR 0016, accepted risk); public binary release under ADR 0013 |
 
 Sources for this matrix: `docs/compliance/deezer.md` (including §3.1, §6 and the G1 re-verification addendum §8), `docs/research/2026-12-26-deezer-api-status.md`, `docs/research/2026-12-26-native-clients-prior-art.md`, `docs/research/2026-12-26-legal-playback-sources.md`, `docs/research/2026-12-27-deezer-unofficial-interface.md`, `docs/research/2026-12-27-audio-stack.md` (§6 quality tiers), ADR 0006, ADR 0008, ADR 0015. Provider selection is recorded in `docs/g0/decision.md` §8 (trajectory E). OpenSubsonic/Subsonic is optional later per the G0 decision D4 default (decision pending; not scheduled in M3); Audius is deferred (D4 default); Jamendo is not part of this revision and stays documented in the research notes as an optional legal provider.
 

@@ -133,7 +133,7 @@ Decision D0 (2026-12-26, `docs/g0/goal-clarification.md` §8): the maintainer am
 - Q-C3: The working name "Deezly" is derived from "Deezer". S1 §III.1 and §XI prohibit association or implied partnership with third-party brands without consent, and §VI protects the Deezer trademark. Renaming before any public announcement is recommended.
 - Q-C4: Does Deezer offer an OAuth public-client flow (PKCE) for native apps? Not verified; reference docs are login-gated.
 - Q-C5: What are the numeric API quotas? Not verified; the linked page is login-gated.
-- Q-C6: Legal review of stream decryption and of a public repository for the unofficial provider: recommended before any public release (decision D0 risk note).
+- Q-C6: Legal review of stream decryption and of a public repository for the unofficial provider: recommended before any public release (decision D0 risk note). Status 2026-12-27: not obtained; the repository is public without prior legal review by dated maintainer decision (ADR 0016, §9).
 
 ## 8. Addendum — G1 re-verification (2026-12-27)
 
@@ -148,5 +148,11 @@ Re-checked on 2026-12-27 before submitting the G1 dossier, to confirm that the c
 
 - No classification changed: the undocumented web-player capabilities remain **Forbidden by Deezer terms — accepted risk by dated maintainer decision D0** (§3.1); rules 1–9 of §6 apply unchanged.
 - No live request was sent to Deezer during G1 (no ARL, key or account was used). The exact private-interface behaviour stays "to verify at M3" (`docs/research/2026-12-27-deezer-unofficial-interface.md` §5; ADR 0015).
-- The interface, runtime key retrieval and in-memory stream decryption are bounded by ADR 0015; legal review (Q-C6) is still required before any public release.
+- The interface, runtime key retrieval and in-memory stream decryption are bounded by ADR 0015; legal review (Q-C6) was still required before any public release at that date (superseded by §9 and ADR 0016).
 - Editorial alignment (2026-12-27): the §3.1 row for public `api.deezer.com` no longer mentions a "fallback to the account gateway"; ADR 0015 limits the private surface and forbids private catalogue endpoints. The classification stays Uncertain, and SPEC 0.2 §6 labels the Deezer catalogue and search rows as public-API-Uncertain, not as D0 accepted risk.
+
+## 9. Addendum — repository visibility decision (2026-12-27)
+
+- Q-C6 remains **not obtained**: on 2026-12-27 the maintainer stated that they have no legal advice and decided to make the repository public immediately (ADR 0016).
+- ADR 0016 records the dated accepted-risk decision. The §8 statement that legal review is required before any public release is superseded for repository visibility: the repository may be public without legal review, under the opening conditions of ADR 0016 (AGENT.md §8.4 open-source files, neutral public name, full-history secret scan).
+- No classification changed: the undocumented web-player capabilities remain **Forbidden by Deezer terms — accepted risk by dated maintainer decision D0** (§3.1); rules 1–9 of §6 apply unchanged. Public binary release remains governed by ADR 0013.

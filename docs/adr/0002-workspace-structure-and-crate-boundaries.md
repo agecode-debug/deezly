@@ -1,6 +1,6 @@
 # ADR 0002 — Workspace Structure and Crate Boundaries
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC REQ-101, REQ-102, REQ-103, REQ-104, REQ-201; AGENT.md §7.A; ADR 0003–0009, ADR 0015
 

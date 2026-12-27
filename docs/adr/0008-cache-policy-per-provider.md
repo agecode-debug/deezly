@@ -1,6 +1,6 @@
 # ADR 0008 — Cache Policy per Provider
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC REQ-209, REQ-502, REQ-503, REQ-504, NFR-004, NFR-005; AGENT.md §7.B; ADR 0005, ADR 0007, ADR 0009, ADR 0015
 - Evidence: `docs/compliance/deezer.md` §3, §3.1, §6; `docs/research/2026-12-27-deezer-unofficial-interface.md`

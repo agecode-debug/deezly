@@ -1,6 +1,6 @@
 # ADR 0012 — Testing, Benchmarking and CI Strategy
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC REQ-602, REQ-801, REQ-802, REQ-804, NFR-001, NFR-003, NFR-009; AGENT.md §8.1–§8.3, §10; ADR 0001, ADR 0002, ADR 0006, ADR 0011, ADR 0014
 - Evidence: `docs/research/2026-12-27-platform-distribution-ci.md`, `docs/research/2026-12-27-rust-dependencies.md`, `docs/research/2026-12-27-prototypes.md`
