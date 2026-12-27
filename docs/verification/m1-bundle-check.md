@@ -43,7 +43,7 @@
 - CI run on `main` after PR #1: <https://github.com/agecode-debug/deezly/actions/runs/52117679372> — success.
 - Pull request [#2](https://github.com/agecode-debug/deezly/pull/2) "docs(m1): record public opening and CI verification" — checks pass (run <https://github.com/agecode-debug/deezly/actions/runs/52117863057>); merged by rebase (`main` at `6067507`). CI run on `main` at `6067507`: <https://github.com/agecode-debug/deezly/actions/runs/52118558790> — success.
 - Branch protection on `main` (classic protection): required status checks `ci`, `pr-title` and `dco` (the `dco` check was added in the close-out pass); pull request required (0 required approvals, so the maintainer can merge their own pull request); linear history required; force pushes and deletions blocked; rules enforced for administrators.
-- The `min-os` workflow was dispatched on `main` (2026-12-27): run <https://github.com/agecode-debug/deezly/actions/runs/52120444631> on `macos-15`.
+- The `min-os` workflow was dispatched on `main` (2026-12-27): run <https://github.com/agecode-debug/deezly/actions/runs/52120444631> — success on `macos-15` (macOS 15.8.3, arm64; Rust 1.101.0 from `rust-toolchain.toml`; nextest 0 tests).
 - End-of-milestone report with all exit criteria, deviations and open decisions: `docs/verification/m1-report.md`.
 - GitHub private vulnerability reporting enabled (`GET /repos/agecode-debug/deezly/private-vulnerability-reporting` returns `{"enabled":true}`).
 - Repository metadata: description "Unofficial native macOS Deezer client in Rust (early development)"; topics `rust`, `macos`, `deezer`, `music`, `desktop-app`.
