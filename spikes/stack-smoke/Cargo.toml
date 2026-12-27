@@ -1,0 +1,36 @@
+[package]
+name = "stack-smoke"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-trait = "=0.1.95"
+blowfish = "=0.10.0"
+cbc = { version = "=0.2.1", features = ["alloc", "block-padding"] }
+cpal = "=0.18.2"
+md-5 = "=0.11.0"
+reqwest = { version = "=0.13.5", default-features = false, features = [
+    "charset",
+    "http2",
+    "json",
+    "native-tls",
+    "stream",
+] }
+rtrb = "=0.4.1"
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+security-framework = "=3.7.0"
+symphonia = { version = "=0.6.1", features = [
+    "aac",
+    "alac",
+    "flac",
+    "isomp4",
+    "mp3",
+    "ogg",
+    "pcm",
+    "vorbis",
+    "wav",
+] }
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-util = { version = "=0.7.20", features = ["rt"] }
+zeroize = "=1.9.2"

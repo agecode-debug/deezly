@@ -1,10 +1,10 @@
 # SPEC.md — Deezly
 
-- Version: 0.1.1 (G0, revised)
-- Date: 2026-12-26
-- Status: Draft for G0 validation (AGENT.md §3.2, §12). Revised after maintainer decision D0 of 2026-12-26 (Option 2: amend AGENT.md; unofficial Deezer client under guardrails, `docs/g0/goal-clarification.md` §8). Version 0.1 remains the first issue of the same day.
-- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 is planned at G1 with consolidated capability matrix, quantified non-functional budgets, and target architecture.
-- Provider capability matrix: §6 (single location).
+- Version: 0.2 (G1)
+- Date: 2026-12-27
+- Status: Submitted for G1 validation (AGENT.md §3.2, §13). Version 0.1.1 (G0, revised, 2026-12-26) was validated by maintainer decision D1 on 2026-12-27.
+- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidates the capability matrix (§6), quantifies the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and adds the target architecture (§10). No requirement was removed or renumbered (48 REQ, 12 NFR).
+- Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0015 (`docs/adr/`), status Proposed.
 
 ## 1. Purpose and scope
 
@@ -136,45 +136,61 @@ Verification methods: **U** = automated unit test; **P** = property test; **I** 
 
 ## 6. Provider capability matrix (single source of truth)
 
-Status as of 2026-12-26 (revision 0.1.1). Legend: **Supported** = planned and compliant; **Supported — accepted risk** = planned capability relying on Deezer's undocumented web-player interface, forbidden by Deezer's terms and accepted by dated maintainer decision D0 (2026-12-26) under AGENT.md R4 and REQ-206 to REQ-211; **Conditional** = only when stated prerequisites are met; **Unsupported** = not offered; **Forbidden** = not permitted by provider or guardrail; **To verify** = not yet checked, verified in G1 and before the provider's milestone; **n/a** = not applicable.
+Consolidated at G1, status as of 2026-12-27 (revision 0.2). Legend: **Supported** = planned and compliant, with the limits stated in the cell; **Supported — accepted risk** = planned capability relying on Deezer's undocumented web-player interface, forbidden by Deezer's terms and accepted by dated maintainer decision D0 (2026-12-26) under AGENT.md R4 and REQ-206 to REQ-211; **Unsupported** = not offered in v1 and declared unsupported by the provider; **Forbidden** = not permitted by provider or guardrail; **Deferred** = not scheduled in v1, secondary provider kept as a candidate (G0 decision D4, pending); **n/a** = not applicable. Detail of the contract, capabilities and error model: ADR 0006; Deezer provider: ADR 0015; cache: ADR 0008.
 
 | Capability | Local library (secondary provider) | OpenSubsonic / Subsonic (candidate secondary) | Deezer unofficial web-player interface (primary provider) |
 |---|---|---|---|
-| Catalogue metadata (artist, album, track) | Supported (file tags) | To verify | Supported — accepted risk (public API where available; web gateway for account data) |
-| Search | Supported (local index) | To verify | Supported — accepted risk (public API) |
-| Full-track playback | Supported | Supported (user's own server) | Supported — accepted risk (own paid subscription; encrypted stream decrypted in memory) |
-| Preview (30 s) | n/a | n/a | n/a (full playback under subscription; official previews not used) |
-| Playlists | Supported (local) | To verify | Supported — accepted risk (own account; subscription scope) |
-| Favourites | Supported (local) | To verify | Supported — accepted risk (own account) |
-| Lyrics | Unsupported in v1 (scope) | To verify | To verify |
-| Audio quality options | Supported (source format, no transcoding) | To verify | Conditional — accepted risk (up to subscription entitlement; exact options to verify at G1) |
-| Radio / Mix / Flow | Unsupported in v1 (scope) | To verify | To verify (account Mix/Flow via web gateway if covered by the decision) |
-| Pagination | Supported (local list) | To verify | To verify |
-| Rate budget | n/a (local) | n/a (user's server) | To verify (Deezer publishes no number; conservative self-imposed limit fixed at G1) |
-| Authentication | None | To verify | Supported — accepted risk (listener's own ARL session cookie or web sign-in; Keychain only) |
-| Offline audio cache on disk | n/a (files are local) | n/a (server-side) | Forbidden (product guardrail: never on disk) |
-| Listen reporting | n/a | n/a | Supported — required (report each played track to Deezer) |
-| Use constraints | None | None | Personal, non-commercial use; unofficial client; paid accounts only; no download or export; no ad skipping; no quality above entitlement |
-| Other constraints | DRM files out of scope | Spec licence and server terms to verify | Outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension, legal and takedown risk accepted by decision D0; endpoint breakage possible; neutral name and unofficial notice required |
+| Catalogue metadata (artist, album, track) | Supported (file tags) | Deferred | Supported — accepted risk (public API where available, no cookie; no private catalogue endpoint; fresh metadata cache if unavailable) |
+| Search | Supported (local index) | Deferred | Supported — accepted risk (public API where available; `Unavailable` otherwise) |
+| Full-track playback | Supported | Deferred | Supported — accepted risk (own paid subscription; encrypted stream decrypted in memory) |
+| Preview (30 s) | n/a | Deferred | n/a (official previews are Uncertain under Deezer terms and are not implemented) |
+| Playlists | Supported (local) | Deferred | Supported — accepted risk (own account; subscription scope) |
+| Favourites | Supported (local) | Deferred | Supported — accepted risk (own account) |
+| Lyrics | Unsupported in v1 (scope) | Deferred | Unsupported in v1 (declared Unsupported) |
+| Audio quality options | Supported (source format, no transcoding) | Deferred | Supported — accepted risk: Standard (128 kb/s MP3), Better (320 kb/s MP3), High Fidelity (FLAC, up to 24-bit/192 kHz when entitled); limited to subscription entitlement, no silent downgrade (REQ-307) |
+| Radio / Mix / Flow | Unsupported in v1 (scope) | Deferred | Unsupported in v1 (declared Unsupported) |
+| Pagination | Supported (local list) | Deferred | Supported (cursor pages, opaque provider-scoped cursor; ADR 0006) |
+| Rate budget | n/a (local) | Deferred | Supported — self-imposed policy: 1 request/s sustained, burst 5, `429`/`Retry-After` honoured; not a Deezer quota (ADR 0015) |
+| Authentication | None | Deferred | Supported — accepted risk: listener's own ARL session cookie, entered by the user in a masked field, Keychain only; paid account required for playback (ADR 0007) |
+| Offline audio cache on disk | n/a (files are local) | Deferred | Forbidden (product guardrail: never on disk; ADR 0008) |
+| Listen reporting | n/a | Deferred | Supported — required: one report per played track that qualifies, sent through the gateway (ADR 0015) |
+| Use constraints | None | Deferred | Personal, non-commercial use; unofficial client; paid accounts only; no download or export; no ad skipping; no quality above entitlement |
+| Other constraints | DRM files out of scope | Deferred (compliance note required before any capability is enabled) | Outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension, legal and takedown risk accepted by decision D0; endpoint breakage possible; neutral name and unofficial notice required; legal advice before public release |
 
-Sources for this matrix: `docs/compliance/deezer.md` (including §3.1 and §6), `docs/research/2026-12-26-deezer-api-status.md`, `docs/research/2026-12-26-native-clients-prior-art.md`, `docs/research/2026-12-26-legal-playback-sources.md`. Provider selection is recorded in `docs/g0/decision.md` §8 (trajectory E). Audius and Jamendo are not part of this revision; they stay documented in the research notes as optional legal providers.
+Sources for this matrix: `docs/compliance/deezer.md` (including §3.1, §6 and the G1 re-verification addendum §8), `docs/research/2026-12-26-deezer-api-status.md`, `docs/research/2026-12-26-native-clients-prior-art.md`, `docs/research/2026-12-26-legal-playback-sources.md`, `docs/research/2026-12-27-deezer-unofficial-interface.md`, `docs/research/2026-12-27-audio-stack.md` (§6 quality tiers), ADR 0006, ADR 0008, ADR 0015. Provider selection is recorded in `docs/g0/decision.md` §8 (trajectory E). OpenSubsonic/Subsonic is deferred (G0 decision D4, pending); Audius and Jamendo are not part of this revision and stay documented in the research notes as optional legal providers.
 
-## 7. Initial non-functional constraints
+## 7. Non-functional constraints (quantified at G1)
 
-Numbers are deliberately absent at v0.1.1. Quantified budgets and their measurement protocol are produced at G1 and archived in `docs/verification/` (AGENT.md §7.B).
+Budgets are targets verified by dated measurement; the protocol, reference machine, tools and archive rules are in `docs/verification/nfr-budgets.md` (budget IDs NFB-01 to NFB-13). No product budget is measured at G1; the first measurement is taken at M4 and the final one at M5. A missed budget is fixed or changed through an ADR or this SPEC, never dropped silently.
 
-- **NFR-001 Toolchain** — Rust stable, version pinned in project configuration. MSRV policy written in a G1 ADR.
-- **NFR-002 Platform** — macOS; Apple Silicon first. Minimum macOS version and any Intel support decided by a G1 ADR.
-- **NFR-003 Performances and energy** — G1 defines budgets and protocol for: cold and warm start time; resident memory at rest and during playback; CPU and energy impact during playback on Apple Silicon; interface smoothness at 60 Hz and 120 Hz; time before first sound; package size. Each budget is justified by a reference, not invented.
-- **NFR-004 Privacy** — Local-first. No telemetry, analytics, or third-party tracking. Any future diagnostic feature is explicit, opt-in, and documented.
-- **NFR-005 Security** — Secrets in Keychain; guardrails of REQ-206 to REQ-211; least privilege; minimal entitlements; dependency vulnerability and license audits in CI; threat model at G1 in `docs/security/threat-model.md`.
-- **NFR-006 Accessibility** — VoiceOver, full keyboard navigation, logical focus order, contrast, Reduce Motion, no colour-only information.
-- **NFR-007 Localization** — French and English minimum; user-visible strings outside code.
-- **NFR-008 Resilience** — Explicit timeouts, bounded retries with backoff, cancellation support, event-driven updates without busy polling.
-- **NFR-009 Maintainability** — Small documented APIs, formatting and lint checks, minimal dependencies with written justification, no dead or commented-out code; repository content in English.
-- **NFR-010 Licensing** — Project license chosen by a Phase 1 ADR; dependency license allowlist enforced in CI; third-party notices as required.
-- **NFR-011 Logging** — Structured, level-appropriate, secrets redacted, no verbose logs in release.
-- **NFR-012 Distribution** — Packaging, signing, notarization, and update policy decided in a G1 ADR; no administrator privilege required at runtime.
+| NFR-003 / REQ-704 budget | Value |
+|---|---|
+| Warm start | p50 ≤ 500 ms (p95 recorded) |
+| Cold start | p50 ≤ 1.5 s (p95 recorded) |
+| Memory at rest | ≤ 120 MB `phys_footprint` |
+| Memory during playback | ≤ 250 MB `phys_footprint` |
+| CPU during playback | ≤ 5 % of one core (mean) |
+| CPU idle (paused) | ≤ 1 % of one core (mean) |
+| Energy during playback | ≤ 4 percentage points per hour above the control run |
+| Frame rate 60 Hz | frame interval p95 ≤ 16.7 ms; app work p95 ≤ 8 ms |
+| Frame rate 120 Hz | frame interval p95 ≤ 8.3 ms; app work p95 ≤ 4 ms (not measurable at G1: no 120 Hz display) |
+| First sound, local file | p95 ≤ 500 ms |
+| First sound, Deezer | p95 ≤ 2 s |
+| Package on disk | ≤ 60 MB (`.app` bundle) |
+| Package compressed | ≤ 25 MB (ZIP or DMG) |
+
+- **NFR-001 Toolchain** — Rust 1.101.0 pinned in `rust-toolchain.toml`, edition 2024, target `aarch64-apple-darwin`; the pinned toolchain is the only supported one (MSRV policy in ADR 0001).
+- **NFR-002 Platform** — macOS 15.0 minimum, Apple Silicon (arm64) only; no Intel build in v1 (ADR 0014).
+- **NFR-003 Performances and energy** — budgets in the table above; protocol, tools and reference machine in `docs/verification/nfr-budgets.md`.
+- **NFR-004 Privacy** — Local-first. No telemetry, analytics, third-party tracking or remote error reporting; logs are local with secret redaction (ADR 0010). Any future diagnostic feature is explicit, opt-in, and documented.
+- **NFR-005 Security** — Secrets in the macOS Keychain only (ADR 0007); guardrails of REQ-206 to REQ-211 (ADR 0015); least privilege and four sandbox entitlements (ADR 0013); dependency license allowlist and vulnerability audit in CI (ADR 0011, ADR 0012); threat model in `docs/security/threat-model.md`.
+- **NFR-006 Accessibility** — VoiceOver, full keyboard navigation, logical focus order, contrast, Reduce Motion, no colour-only information; verified by dated manual checklists at M4 and M5 (ADR 0004).
+- **NFR-007 Localization** — French and English minimum; all user-visible strings in Fluent resources outside code (ADR 0004, ADR 0006).
+- **NFR-008 Resilience** — Explicit timeouts (connect 5 s, total 20 s), bounded retries with backoff (3 attempts for idempotent reads, jitter, `Retry-After` honoured up to 30 s), cancellation of in-flight work on track change, seek and sign-out, event-driven updates without busy polling (ADR 0003, ADR 0015).
+- **NFR-009 Maintainability** — Ten-crate workspace with compile-time dependency rules (ADR 0002); small documented APIs (`missing_docs` denied), formatting and Clippy gates in CI, minimal dependencies with written justification, no dead or commented-out code; repository content in English (ADR 0001, ADR 0012).
+- **NFR-010 Licensing** — Project license MIT OR Apache-2.0; dependency allowlist enforced by cargo-deny in CI; third-party notices at release (ADR 0011).
+- **NFR-011 Logging** — Structured local logs (`tracing`), `info` for app crates by default in release, debug opt-in via `DEEZLY_LOG`, secrets redacted by construction, bounded files (2 × 2 MiB), no verbose logs in release (ADR 0010).
+- **NFR-012 Distribution** — `.app` bundle built by script, sandboxed with minimal entitlements, ad-hoc signed locally; Developer ID signing and notarization when an Apple Developer Program membership exists; no auto-updater in v1; no administrator privilege required at runtime (ADR 0013).
 
 ## 8. Compliance constraints
 
@@ -185,6 +201,36 @@ Numbers are deliberately absent at v0.1.1. Quantified budgets and their measurem
 ## 9. Traceability and change control
 
 - Requirements use stable identifiers `REQ-xxx`; non-functional constraints use `NFR-xxx`. Removed requirements are never renumbered.
+- Revision 0.2 (2026-12-27): G1 revision. Capability matrix consolidated with Deferred/Unsupported statuses and G1 decisions (§6); NFR-003 budgets quantified and other NFRs made concrete (§7); target architecture added (§10); header updated. Requirements unchanged: 48 REQ, 12 NFR; no requirement removed or renumbered.
 - Revision 0.1.1 (2026-12-26): REQ-203, REQ-205, REQ-206 revised; REQ-207, REQ-208, REQ-209, REQ-210, REQ-211 added; REQ-502 revised; objectives, non-objectives, glossary, capability matrix, and compliance section updated after decision D0. No requirement removed or renumbered.
 - The test and verification mapping (AGENT.md §10.1) is completed from M1 in the milestone plan and checked at each milestone end.
 - Changes to requirements follow a gate or an ADR; the change history is kept in git.
+
+## 10. Target architecture (G1)
+
+**Crates and dependency rule** (ADR 0002; enforced by review and a `cargo metadata` test at M2):
+
+| Crate | Role | Workspace dependencies |
+|---|---|---|
+| `deezly-domain` | Entities, queue and playlist rules, capability model, `ProviderError`, `MusicProvider` port, `CredentialStore` port, `Page`/cursor | none |
+| `deezly-provider-contract` | Shared contract test suite (ADR 0006) | domain |
+| `deezly-provider-fake` | Deterministic fictitious provider with fault injection | domain |
+| `deezly-provider-local` | Local files: tags (lofty), index feed, read-only streams | domain |
+| `deezly-provider-deezer` | Unofficial Deezer provider (ADR 0015): session, account library, stream resolution, in-memory decryption, listen report, rate limiter | domain |
+| `deezly-audio` | Symphonia decode, rubato resample, cpal output, rtrb ring, pipeline controller (ADR 0005) | domain |
+| `deezly-store` | SQLite: settings, library index, playlists, queue snapshot, metadata cache, migrations, quarantine (ADR 0008, 0009) | domain |
+| `deezly-keychain` | Keychain `CredentialStore` and in-memory fake (ADR 0007) | domain |
+| `deezly-app` | Composition root: provider registry, supervisor actor, playback orchestration, command/event API, logging | all non-UI crates |
+| `deezly-ui` (bin `deezly`) | egui/eframe UI, macOS integration (muda, souvlaki, notify-rust, Reduce Motion), localisation | `deezly-app`, `deezly-domain` |
+
+Rules: `deezly-domain` has no I/O, runtime, HTTP, database or UI; providers depend only on the domain; the UI references no provider crate; provider registration lives only in `deezly-app/src/providers.rs`; `deezly-app` is the only crate that wires ports to implementations (ADR 0002).
+
+**Runtime and data flow** (ADR 0003): one Tokio multi-thread runtime owned by `deezly-app`; a single supervisor actor owns state, queue and playback; the UI sends `Command`s on a bounded channel (non-blocking) and reads `Event`s plus an immutable view-model each frame; the core signals repaint through an injected notifier. No polling loop; a 4 Hz display-only timer while playing.
+
+**Authentication flow** (ADR 0007, ADR 0015): sign-in screen with the unofficial notice → listener pastes their own ARL into a masked field → `CredentialStore::store` (macOS Keychain, service `app.deezly.music.credentials`) → provider validates session and paid plan with one gateway call → profile shown on success; on 401/403 (`AuthExpired`) the stored item is deleted, no retry, sign-in is requested; sign-out deletes the Keychain item and account-scoped data.
+
+**Playback flow** (ADR 0005, ADR 0015): play command → supervisor cancels any previous pipeline and calls `resolve_audio(track, quality)` on the active provider → provider resolves the stream (Deezer: gateway and media call, runtime key with SHA-256 fingerprint, ranged CDN reads decrypted in memory) and returns an `AudioSource` → bounded byte channel → decoder thread (Symphonia) → `rtrb` ring (≤ 2 s) → cpal output callback (gain, silence on underrun); position comes from the decoded sample counter; format conversion or rubato resampling only when the device rejects the source rate; device changes handled per cpal error kinds; end of stream drains the ring and emits `TrackEnded`. Plaintext audio exists only in memory.
+
+**Data** (ADR 0008, ADR 0009, ADR 0010): SQLite database in Application Support (`app.deezly.music`): settings, library index, local playlists and favourites, queue snapshot, bounded metadata cache (24 h TTL, 16 MiB, purgeable); no audio or image files on disk; cover art in a 32 MiB in-memory LRU; local logs (2 × 2 MiB) with redaction by construction; no telemetry.
+
+**Platform** (ADR 0004, ADR 0013, ADR 0014): macOS 15+, arm64; sandbox with four entitlements; ad-hoc signed bundle, no updater; egui/eframe 0.38.1 (wgpu, AccessKit) with muda menus, souvlaki Now Playing and media keys, notify-rust notifications, and a narrow `objc2` module for Reduce Motion.

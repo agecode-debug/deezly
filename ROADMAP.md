@@ -1,14 +1,16 @@
 # ROADMAP.md — Deezly
 
-- Version: 0.1.1 (G0, revised)
-- Date: 2026-12-26
-- Status: Draft revised after maintainer decision D0 (2026-12-26, Option 2: unofficial Deezer client), submitted for G0 validation. Version 0.1 was the first issue of the same day.
+- Version: 0.2 (G1)
+- Date: 2026-12-27
+- Status: G0 closed by maintainer decision D1 on 2026-12-27; G1 dossier submitted for validation. No product code before G1 validation. Version 0.1.1 was the G0 revision of 2026-12-26.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
 
-- **G0** — Scope and compliance (Phase 0). Exits when the maintainer validates the revised deliverables in `docs/g0/report.md`.
-- **G1** — Architecture (Phase 1). Exits when the maintainer validates the G1 dossier (ADRs 0001–0015, budgets, SPEC 0.2, threat model, prototypes). No product code before G1 validation.
+| Gate | Status | Date | Reference |
+|---|---|---|---|
+| G0 — Scope and compliance | Closed by maintainer (decision D1) | 2026-12-27 | `docs/g0/report.md` §7 addendum |
+| G1 — Architecture | Awaiting maintainer validation | 2026-12-27 | `docs/g1/report.md` |
 
 ## M0 — Framing (Phase 0, gate G0)
 
@@ -19,12 +21,12 @@
   1. All Phase 0 deliverables exist, are dated, and record decision D0 and the AGENT.md amendment (`docs/g0/goal-clarification.md` §8).
   2. Every Deezer finding is backed by a primary source consulted on 2026-12-26; unverified items are marked.
   3. The maintainer validates revised G0 and answers the remaining decisions D1–D5 in `docs/g0/report.md`.
-- **Status**: In progress — D0 answered (Option 2, 2026-12-26); revised deliverables submitted for validation.
+- **Status**: Closed by maintainer (decision D1, 2026-12-27).
 
 ## M1 — Skeleton, CI and tooling
 
 - **Objective**: validated architecture and a buildable, checked, documented empty product skeleton.
-- **Prerequisite**: G1 validated (Phase 1 dossier: ADRs 0001–0015 proposed, budgets protocol, SPEC 0.2, threat model).
+- **Prerequisite**: G1 validated (maintainer accepts ADRs 0001–0015 and validates the G1 dossier: budgets protocol, SPEC 0.2, threat model); M1 plan written and validated in `STATE.md`.
 - **Requirements covered**: REQ-101 (skeleton part), REQ-801, REQ-802; NFR-001, NFR-009, NFR-010.
 - **Exit criteria**:
   1. All G1 ADRs are accepted by the maintainer; `SPEC.md` 0.2, `docs/security/threat-model.md`, and budgets protocol in `docs/verification/` are validated.
@@ -32,7 +34,7 @@
   3. CI runs on macOS arm64 and passes: format, Clippy with warnings denied, tests, documentation build, dependency license allowlist, vulnerability audit, secret scan.
   4. License decision (ADR) is accepted; LICENSE, README (unofficial status and risks stated), CONTRIBUTING, CODE_OF_CONDUCT, and SECURITY drafts exist; `CHANGELOG.md` (created in M0) is updated.
   5. Branch and pull-request workflow is in use; main stays buildable; repository kept private until legal advice on public release.
-- **Status**: Not started.
+- **Status**: Not started — awaits G1 validation.
 
 ## M2 — Domain and fictitious provider
 
