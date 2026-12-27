@@ -1,0 +1,72 @@
+# Deezly
+
+Deezly is a native macOS music client written in Rust. It is an unofficial Deezer client for the listener's own paid account, built to host other providers through one provider contract.
+
+> **Unofficial client.** Deezly is not affiliated with, endorsed by, or sponsored by Deezer. It plays music using your own paid Deezer account.
+
+## Status
+
+Early development. Gate G1 (architecture) is closed: the architecture, non-functional budgets, threat model, and ADRs 0001–0017 are accepted. Milestone M1 provides the empty workspace skeleton, license files, CI configuration, and the bundle script. **No usable application exists yet**: playback, the interface, and the Deezer provider arrive in later milestones (see [ROADMAP.md](ROADMAP.md)).
+
+## Important risks
+
+- Deezly plays full tracks through Deezer's undocumented web-player interface with your own session cookie. Deezer's terms forbid this use; the project records it as an accepted risk (decision D0, [ADR 0015](docs/adr/0015-unofficial-deezer-provider-under-guardrails.md)).
+- The interface can break at any time. Account suspension and legal requests are possible. Guardrails and analysis: [docs/compliance/deezer.md](docs/compliance/deezer.md) and [docs/g0/goal-clarification.md](docs/g0/goal-clarification.md).
+- There is no download or export feature. Audio is decrypted and decoded in memory only; streamed audio is never written to disk (REQ-209).
+- The repository is public without prior legal advice ([ADR 0016](docs/adr/0016-public-repository-without-prior-legal-advice.md)).
+
+## Requirements
+
+- macOS 15.0 or later, Apple Silicon (arm64). Intel Macs are not supported ([ADR 0014](docs/adr/0014-minimum-macos-version-and-architectures.md)).
+- Rust 1.101.0, selected automatically by `rust-toolchain.toml` (install it with [rustup](https://rustup.rs)).
+- Xcode Command Line Tools (`xcode-select --install`).
+- Optional local tools for the full check set: `cargo-deny` 0.22.3, `cargo-nextest` 0.9.154 and `gitleaks` 8.30.1 (for example `brew install cargo-deny cargo-nextest gitleaks`).
+
+## Build and checks
+
+```sh
+cargo build --workspace --locked
+cargo run -p deezly-ui        # empty M1 binary; the interface arrives in M4
+scripts/bundle.sh             # builds dist/Deezly.app and signs it ad hoc
+```
+
+The checks run by CI:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo nextest run --workspace --all-features --locked --profile ci --no-tests=pass
+cargo test --workspace --doc --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+cargo deny --locked check
+gitleaks git --config .gitleaks.toml --redact --no-banner
+```
+
+The `--no-tests=pass` flag is temporary while the skeleton has no tests; it is removed when the first test suites land at M2.
+
+## Architecture
+
+The workspace has ten crates (`deezly-domain`, `deezly-provider-contract`, `deezly-provider-fake`, `deezly-provider-local`, `deezly-provider-deezer`, `deezly-audio`, `deezly-store`, `deezly-keychain`, `deezly-app`, `deezly-ui`). The domain core depends on no concrete provider; the interface references no concrete provider crate; providers depend only on the domain. The rules are in [ADR 0002](docs/adr/0002-workspace-structure-and-crate-boundaries.md), the target architecture in [SPEC.md](SPEC.md) §10, and the provider contract in [ADR 0006](docs/adr/0006-provider-contract-and-capability-model.md).
+
+## Documentation
+
+- [SPEC.md](SPEC.md) — requirements, capability matrix, budgets, architecture.
+- [ROADMAP.md](ROADMAP.md) — milestones and exit criteria.
+- [STATE.md](STATE.md) — current state and decisions.
+- [docs/adr/](docs/adr/) — architecture decision records (0001–0017).
+- [docs/compliance/deezer.md](docs/compliance/deezer.md) — Deezer terms analysis and guardrails.
+- [docs/security/threat-model.md](docs/security/threat-model.md) — threat model.
+- [docs/verification/](docs/verification/) — budgets, traceability, manual checklists.
+- [CHANGELOG.md](CHANGELOG.md) — notable changes.
+
+## Security
+
+Do not paste session cookies (ARL), decryption keys, signed media URLs or other secrets into issues, discussions or pull requests. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## License
+
+Licensed under either of the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)) or the MIT license ([LICENSE-MIT](LICENSE-MIT)), at your option. Contributions are accepted under the same dual license with a Developer Certificate of Origin sign-off. "Deezer" is used only to describe compatibility; Deezly is not affiliated with Deezer.
