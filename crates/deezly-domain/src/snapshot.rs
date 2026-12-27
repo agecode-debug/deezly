@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::TrackId;
-use crate::model::RepeatMode;
+use crate::model::{RepeatMode, Track};
 
 /// Schema version of the queue snapshot document.
 pub const QUEUE_SNAPSHOT_VERSION: u32 = 1;
@@ -19,6 +19,19 @@ pub struct QueueItem {
     pub title: String,
     /// Display artist captured when the item was queued.
     pub artist: String,
+}
+
+impl QueueItem {
+    /// Captures a queue entry from a provider identifier and track metadata.
+    #[must_use]
+    pub fn from_track(provider_id: impl Into<String>, track: &Track) -> Self {
+        Self {
+            provider_id: provider_id.into(),
+            track_id: track.id.clone(),
+            title: track.title.clone(),
+            artist: track.artist.clone(),
+        }
+    }
 }
 
 /// Queue and playback position saved at launch, pause, seek, and quit.

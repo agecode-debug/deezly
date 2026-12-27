@@ -8,9 +8,14 @@
 pub mod capability;
 pub mod credential;
 pub mod error;
+pub mod favourites;
 pub mod ids;
 pub mod model;
 pub mod page;
+pub mod playback;
+pub mod playlist;
 pub mod provider;
+pub mod queue;
+pub mod search;
 pub mod snapshot;
 pub mod store;
