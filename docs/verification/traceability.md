@@ -57,7 +57,7 @@
 | REQ-801 | CI on macOS arm64 on push and PR: format, Clippy, tests, docs, licences, advisories, secret scan | R (CI logs) | `.github/workflows/ci.yml` (configured at M1); CI run archived in STATE | M1 | In progress |
 | REQ-802 | Pinned toolchain; no unwrap/expect/panic/todo/unimplemented; no unsafe without ADR | R (lint configuration) | `rust-toolchain.toml`, workspace lints, Clippy `-D warnings` in CI (M1) | M1 | In progress |
 | REQ-803 | Open-source files exist before public announcement | R (checklist) | README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, LICENSE-MIT, LICENSE-APACHE, CHANGELOG (M1) | M1 | In progress |
-| REQ-804 | Each requirement cited; each ADR cited by its commits/files | R (traceability) | This table; Conventional Commits reference REQ/ADR; reviewed at each milestone end | M1+ | In progress |
+| REQ-804 | Each requirement cited; each ADR cited by its commits/files | R (traceability) | This table; Conventional Commit subjects, bodies with REQ/ADR references and DCO sign-off are enforced from the PR after M1 (M1 history gap recorded in `docs/verification/m1-report.md` §4); reviewed at each milestone end | M1+ | In progress |
 
 ## Non-functional requirements
 
@@ -82,5 +82,5 @@
 - Gates: `deny.toml` and `.gitleaks.toml` in place; `cargo deny --locked check` and `gitleaks git` pass locally; CI workflow configured.
 - Files: `LICENSE-MIT`, `LICENSE-APACHE`, `README.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md` present.
 - Bundle: `scripts/bundle.sh` produces `dist/Deezly.app`, ad-hoc signed with Hardened Runtime and four entitlements; `otool -l` shows minos 15.0.
-- Public repository: <https://github.com/agecode-debug/deezly>; CI runs [52117571350](https://github.com/agecode-debug/deezly/actions/runs/52117571350) (PR #1) and [52117679372](https://github.com/agecode-debug/deezly/actions/runs/52117679372) (`main`) pass; branch protection requires `ci` and `pr-title`.
+- Public repository: <https://github.com/agecode-debug/deezly>; CI runs [52117571350](https://github.com/agecode-debug/deezly/actions/runs/52117571350) (PR #1), [52117679372](https://github.com/agecode-debug/deezly/actions/runs/52117679372) (`main` `d729671`), [52117863057](https://github.com/agecode-debug/deezly/actions/runs/52117863057) (PR #2) and [52118558790](https://github.com/agecode-debug/deezly/actions/runs/52118558790) (`main` `6067507`) pass; branch protection requires `ci`, `pr-title` and `dco`; `min-os` run [52120444631](https://github.com/agecode-debug/deezly/actions/runs/52120444631) is recorded in `docs/verification/m1-report.md`.
 - Test names listed as "planned" are indicative; concrete identifiers are added when each test is written.

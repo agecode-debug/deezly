@@ -29,12 +29,12 @@
 - **Prerequisite**: G1 validated on 2026-12-27 (decisions G1-D1 and G1-D2; ADRs 0001–0017 Accepted); M1 plan written in `STATE.md` (session 8) and validated by the maintainer on 2026-12-27 (session 9).
 - **Requirements covered**: REQ-101 (skeleton part), REQ-801, REQ-802; NFR-001, NFR-009, NFR-010.
 - **Exit criteria**:
-  1. All G1 ADRs are accepted by the maintainer; `SPEC.md` 0.2.1 (validated at G1), `docs/security/threat-model.md`, and the budgets protocol in `docs/verification/` are validated.
+  1. All G1 ADRs are accepted by the maintainer; `SPEC.md` 0.2.2 (validated at G1; 0.2.2 adds the Deezly name under ADR 0017), `docs/security/threat-model.md`, and the budgets protocol in `docs/verification/` are validated.
   2. The workspace builds on macOS arm64 with the pinned toolchain.
   3. CI runs on macOS arm64 and passes: format, Clippy with warnings denied, tests, documentation build, dependency license allowlist, vulnerability audit, secret scan.
   4. License decision (ADR 0011) is accepted; LICENSE-MIT, LICENSE-APACHE, README (public name Deezly per ADR 0017, unofficial status and risks stated), CONTRIBUTING, CODE_OF_CONDUCT (real contact channel), and SECURITY (real reporting channel) exist; `CHANGELOG.md` is updated.
   5. Branch and pull-request workflow is in use; main stays buildable; the public GitHub repository is opened once the criterion 4 files and the public name Deezly (ADR 0017) exist, after a full-history secret scan (ADR 0016).
-- **Status**: Ready to close — to ratify. Plan validated 2026-12-27; all five exit criteria met (public repository, PR #1 merged, CI green, branch protection and private vulnerability reporting enabled; evidence in `STATE.md` session 9 and `docs/verification/m1-bundle-check.md`). Closure requires the maintainer's decision.
+- **Status**: Ready to close — to ratify. Plan validated 2026-12-27; all five exit criteria met (public repository, PRs #1 and #2 merged, CI green, branch protection with required checks `ci`, `pr-title`, `dco`, private vulnerability reporting enabled; evidence and deviations in `docs/verification/m1-report.md`). Closure requires the maintainer's decision.
 
 ## M2 — Domain and fictitious provider
 
@@ -83,7 +83,7 @@
   3. Accessibility verified on every delivered screen: full keyboard, focus order, VoiceOver, contrast, Reduce Motion.
   4. Every NFR-003 budget measured per protocol and within its envelope; results archived.
   5. No open severity 1 or 2 anomaly; other anomalies are tracked in issues.
-  6. `SPEC.md`, `ROADMAP.md`, `STATE.md`, `CHANGELOG.md`, and ADRs are up to date; open-source files are complete; README states unofficial status, risks, and non-affiliation; neutral public name used; only real captures or recordings.
+  6. `SPEC.md`, `ROADMAP.md`, `STATE.md`, `CHANGELOG.md`, and ADRs are up to date; open-source files are complete; README states unofficial status, risks, and non-affiliation; public name Deezly used (ADR 0017); only real captures or recordings.
   7. Packaging, signing, notarization, and update policy follow ADR 0013; unsigned-build limits are stated; the repository is public under ADR 0016 and any binary release is decided under ADR 0013.
   8. End-of-milestone report exists; status is set to "Ready to close — to ratify", never "Closed".
 - **Status**: Not started.
