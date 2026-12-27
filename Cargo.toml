@@ -37,9 +37,16 @@ panic = "deny"
 todo = "deny"
 unimplemented = "deny"
 allow_attributes_without_reason = "deny"
-# Documented allow list for pedantic/nursery noise (ADR 0012).
+# Documented allow list for pedantic/nursery noise (ADR 0012); each entry is justified here.
+# Domain and provider APIs repeat their module concept (for example `QueueError` in `queue`);
+# renaming would not add clarity.
 module_name_repetitions = "allow"
+# Noise on small constructors; `#[must_use]` is put where ignoring the value is a bug.
 must_use_candidate = "allow"
+# Error sets are documented on the error types and in the provider contract; per-function
+# `# Errors` sections would duplicate them.
 missing_errors_doc = "allow"
+# Production code denies `panic!`, `unwrap` and `expect`; panics are not part of an API contract.
 missing_panics_doc = "allow"
+# Audio sample arithmetic converts integer samples to `f32`/`f64` by design (deezly-audio).
 cast_precision_loss = "allow"
