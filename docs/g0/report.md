@@ -89,7 +89,7 @@ The maintainer reviews this revised report, answers D1–D5, and validates G0. A
 
 Maintainer decision of 2026-12-27: **D1 answered — validate G0 and trajectory E** (revised deliverables as written, `docs/g0/decision.md` §8). Gate G0 is closed.
 
-- **D5 executed** on 2026-12-27: `git init -b main`, local identity `Sacha <sacha@deezly.local>`, branch `docs/phase-0-g0`, commit `20ff52d` (`docs(g0): add phase 0 deliverables and gate report`, 17 files, `.gitignore` included); `main` and `docs/phase-0-g0` point to the same commit. No remote is configured; the repository stays local and private until legal advice.
+- **D5 executed** on 2026-12-27: `git init -b main`, local identity `Sacha <99119244+agecode-debug@users.noreply.github.com>`, branch `docs/phase-0-g0`, commit `1cdad1a` (`docs(g0): add phase 0 deliverables and gate report`, 17 files, `.gitignore` included); `main` and `docs/phase-0-g0` point to the same commit. The identity and commit hash were updated by the history rewrite recorded in `STATE.md` (session 6). No remote is configured; the repository stays local and private until legal advice.
 - **D2** (paid Deezer account for the M3 manual check): still to be provided by the maintainer at M3; never committed or logged.
 - **D3** (neutral public name before any public announcement) and **D4** (secondary legal providers: local library in M3, OpenSubsonic optional later, Audius deferred): carried unchanged into G1 as open items; not re-decided.
 - Phase 1 (G1) opened on branch `docs/phase-1-g1`; its dossier is `docs/g1/report.md`. No product code was written.
