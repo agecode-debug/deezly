@@ -4,7 +4,7 @@
 - Date: 2026-12-27
 - Rule: AGENT.md §10.1, REQ-804. Every `REQ-xxx` and `NFR-xxx` maps to at least one automated test or a dated manual verification record in `docs/verification/`.
 - Status values: **Planned** (evidence not written yet), **In progress** (partial evidence at M1), **Verified** (evidence archived).
-- Sources: `SPEC.md` 0.2.2 (48 REQ, 12 NFR), ADRs 0001–0017, `docs/verification/nfr-budgets.md`.
+- Sources: `SPEC.md` 0.2.3 (48 REQ, 12 NFR), ADRs 0001–0017, `docs/verification/nfr-budgets.md`.
 
 ## Functional requirements
 
@@ -41,7 +41,7 @@
 | REQ-405 | Queue and position restored or explicitly reset | U, M | Queue-snapshot round-trip tests; manual relaunch check | M2, M4 | Planned |
 | REQ-501 | Application Support store, versioned schema, corrupt store quarantined | F (corrupt store) | Fault-injection tests: truncated/corrupt file, quarantine naming, fresh database | M2 | Planned |
 | REQ-502 | Streaming audio never on disk; local files read-only | U or I (storage), R | Storage-layer tests; dependency/code review | M3, M4 | Planned |
-| REQ-503 | Metadata cache per provider terms; purge from preferences | U, M | Cache TTL/size/eviction tests; purge checklist | M2, M3 | Planned |
+| REQ-503 | Metadata cache per provider terms; purge from preferences | U, M | Cache TTL/size/eviction tests; purge checklist | M4 | Planned |
 | REQ-504 | Full disk or write failure surfaces error without crash or corruption | F | Injected store error tests (disk full) | M2, M4 | Planned |
 | REQ-601 | Credentials in Keychain only through testable abstraction; sign-out deletes all | U (fake), M (Keychain checklist) | Fake-store tests; dated Keychain checklist (M3, M5) | M3, M5 | Planned |
 | REQ-602 | Logs redact secrets; verbose logging off by default | U (redaction), R | Log-capture redaction tests with synthetic secrets | M4 | Planned |
@@ -83,5 +83,5 @@
 - Files: `LICENSE-MIT`, `LICENSE-APACHE`, `README.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md` present.
 - Bundle: `scripts/bundle.sh` produces `dist/Deezly.app`, ad-hoc signed with Hardened Runtime and four entitlements; `otool -l` shows minos 15.0.
 - Public repository: <https://github.com/agecode-debug/deezly>; M1 closed by maintainer decision M1-R1 on 2026-12-27; CI runs [52117571350](https://github.com/agecode-debug/deezly/actions/runs/52117571350) (PR #1), [52117679372](https://github.com/agecode-debug/deezly/actions/runs/52117679372) (`main`, pre-rewrite `d729671`, now `0c7c54d`), [52117863057](https://github.com/agecode-debug/deezly/actions/runs/52117863057) (PR #2) and [52118558790](https://github.com/agecode-debug/deezly/actions/runs/52118558790) (`main`, pre-rewrite `6067507`, now `b7da99b`) pass; branch protection requires `ci`, `pr-title` and `dco`; `min-os` run [52120444631](https://github.com/agecode-debug/deezly/actions/runs/52120444631) passes on `macos-15` (macOS 15.8.3, arm64).
-- History rewrite (2026-12-27, decision M1-R2): all 20 commits on `main` rewritten message-only with bodies, REQ/ADR references and DCO sign-off (mapping in `STATE.md` session 10); CI run [52125687534](https://github.com/agecode-debug/deezly/actions/runs/52125687534) passes on the rewritten `main` (`a120980`).
+- History rewrite (2026-12-27, decision M1-R2): all 20 commits on `main` rewritten without content changes (message and committer identity only) with bodies, REQ/ADR references and DCO sign-off (mapping in `STATE.md` session 10); CI run [52125687534](https://github.com/agecode-debug/deezly/actions/runs/52125687534) passes on the rewritten `main` (`a120980`).
 - Test names listed as "planned" are indicative; concrete identifiers are added when each test is written.

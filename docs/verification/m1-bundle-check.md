@@ -52,7 +52,7 @@
 ## History rewrite (2026-12-27, decision M1-R2)
 
 - Decision: the maintainer chose the rewrite if it is the cleanest and correct fix (M1-R2, `m1-report.md` §2). At rewrite time the repository had 0 forks, 0 stars and 0 watchers and no issues; it was created on 2026-12-27 at 13:44 UTC.
-- What changed: all 20 commits of `main` were rewritten message-only — body explaining why, `Refs:` line with REQ/ADR references, `Signed-off-by`, committer identity `Sacha <99119244+agecode-debug@users.noreply.github.com>`. Trees, author dates and committer dates are unchanged (`git diff` between the pre-rewrite and rewritten tips is empty).
+- What changed: all 20 commits of `main` were rewritten without content changes (commit message and committer identity only) — body explaining why, `Refs:` line with REQ/ADR references, `Signed-off-by`, committer identity `Sacha <99119244+agecode-debug@users.noreply.github.com>`. Trees, author dates and committer dates are unchanged (`git diff` between the pre-rewrite and rewritten tips is empty).
 - Protection: removed only for the force push, then restored unchanged (required checks `ci`, `pr-title`, `dco`; pull request required with 0 approvals; linear history; no force push; no deletions; administrators enforced).
 - Checks: full-history `gitleaks git` passes on the rewritten history; a DCO-style loop verifies a body, `Refs:` and `Signed-off-by` on all 20 commits; CI run [52125687534](https://github.com/agecode-debug/deezly/actions/runs/52125687534) passes on the rewritten `main` (`a120980`). Runs listed above were executed on the pre-rewrite commits and remain accessible; old commits also stay reachable through PRs #1–#3.
 - Mapping (pre-rewrite → rewritten, short hashes; full table in `STATE.md` session 10): `1cdad1a`→`0fc25b8`, `d83d752`→`709ca10`, `06a95f3`→`c221718`, `abde96e`→`dfbfb09`, `0ae4f6f`→`4029784`, `dfb1a5e`→`23cabda`, `8ff7d45`→`fb9ebad`, `f811fa2`→`ffb4328`, `e5a78c8`→`5740c75`, `b7a02ed`→`6ed7766`, `b2c19be`→`f226ea3`, `57ac985`→`77b4613`, `d729671`→`0c7c54d`, `6067507`→`b7da99b`, `9c86af7`→`81bb5a7`, `9387c33`→`2f6214b`, `25b7610`→`2b09d62`, `1f3d3c2`→`c823231`, `59efcd4`→`c3d454f`, `87e674b`→`a120980`.
@@ -60,5 +60,5 @@
 ## Not verified at M1
 
 - Launching the bundle as an application: the binary is intentionally empty; the interface arrives at M4.
-- `macos-15` runner job (`min-os` workflow): manual dispatch or tags only.
+- A GUI launch on real macOS 15 hardware: the floor is covered by the deployment target, `otool -l` minos 15.0 and the `min-os` runner job, not by launching the app on macOS 15 (D5).
 - Keychain, audio output, Deezer protocol: M3–M4 (dated checklists and live checks with the maintainer's paid account).
