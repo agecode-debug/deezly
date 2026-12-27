@@ -26,8 +26,20 @@ jobs:
       - name: Install Rust toolchain from rust-toolchain.toml
         run: rustup show
 
-      - name: Install check tools
-        run: brew install cargo-deny cargo-nextest gitleaks
+      - name: Install pinned check tools
+        # cargo-deny 0.22.3, cargo-nextest 0.9.154, gitleaks 8.30.1; official
+        # release binaries with SHA-256 verification (ADR 0012, M1-R3).
+        run: |
+          scripts/install-check-tools.sh "$RUNNER_TEMP/check-tools"
+          echo "$RUNNER_TEMP/check-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Show tool versions
+        run: |
+          rustc --version
+          cargo --version
+          cargo deny --version
+          cargo nextest --version
+          gitleaks version
 
       - name: Format
         run: cargo fmt --all --check
@@ -36,7 +48,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
       - name: Tests
-        run: cargo nextest run --workspace --all-features --locked --profile ci --no-tests=pass
+        run: cargo nextest run --workspace --all-features --locked --profile ci
 
       - name: Documentation tests
         run: cargo test --workspace --doc --locked

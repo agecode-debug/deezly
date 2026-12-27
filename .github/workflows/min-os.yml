@@ -21,8 +21,17 @@ jobs:
       - name: Install Rust toolchain from rust-toolchain.toml
         run: rustup show
 
-      - name: Install nextest
-        run: brew install cargo-nextest
+      - name: Install pinned nextest
+        # cargo-nextest 0.9.154 from the official release, SHA-256 verified
+        # (ADR 0012, M1-R3).
+        run: |
+          scripts/install-check-tools.sh "$RUNNER_TEMP/check-tools" nextest
+          echo "$RUNNER_TEMP/check-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Show tool versions
+        run: |
+          rustc --version
+          cargo nextest --version
 
       - name: Tests on macOS 15
-        run: cargo nextest run --workspace --all-features --locked --profile ci --no-tests=pass
+        run: cargo nextest run --workspace --all-features --locked --profile ci
