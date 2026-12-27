@@ -22,29 +22,31 @@ Early development. Gate G1 (architecture) is closed: the architecture, non-funct
 - macOS 15.0 or later, Apple Silicon (arm64). Intel Macs are not supported ([ADR 0014](docs/adr/0014-minimum-macos-version-and-architectures.md)).
 - Rust 1.101.0, selected automatically by `rust-toolchain.toml` (install it with [rustup](https://rustup.rs)).
 - Xcode Command Line Tools (`xcode-select --install`).
-- Optional local tools for the full check set: `cargo-deny` 0.22.3, `cargo-nextest` 0.9.154 and `gitleaks` 8.30.1 (for example `brew install cargo-deny cargo-nextest gitleaks`).
+- Optional local tools for the full check set: `cargo-deny` 0.22.3, `cargo-nextest` 0.9.154 and `gitleaks` 8.30.1, pinned to the official release binaries with SHA-256 verification. Run `scripts/install-check-tools.sh` (macOS arm64; installs into `target/check-tools/bin`).
 
 ## Build and checks
 
 ```sh
 cargo build --workspace --locked
-cargo run -p deezly-ui        # empty M1 binary; the interface arrives in M4
+cargo run -p deezly-ui        # empty binary; the interface arrives in M4
 scripts/bundle.sh             # builds dist/Deezly.app and signs it ad hoc
 ```
 
 The checks run by CI:
 
 ```sh
+scripts/install-check-tools.sh
+export PATH="$PWD/target/check-tools/bin:$PATH"
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-cargo nextest run --workspace --all-features --locked --profile ci --no-tests=pass
+cargo nextest run --workspace --all-features --locked --profile ci
 cargo test --workspace --doc --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo deny --locked check
 gitleaks git --config .gitleaks.toml --redact --no-banner
 ```
 
-The `--no-tests=pass` flag is temporary while the skeleton has no tests; it is removed when the first test suites land at M2.
+CI installs the same pinned tool releases with `scripts/install-check-tools.sh`. Nextest fails when no test runs.
 
 ## Architecture
 

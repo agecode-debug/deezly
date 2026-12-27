@@ -105,3 +105,18 @@ Notes:
 - Exact transitive dependency set, duplicate versions, and final binary/runtime behaviour of these crates (to be verified at M1/M2 builds and CI).
 - API signatures beyond what the G1 spikes exercised (see `docs/research/2026-12-27-prototypes.md`).
 - `rustls` stable version availability (not used).
+
+## 5. CI check tools — release assets and checksums (verified 2026-12-27, M2 increment 6)
+
+Checked on 2026-12-27 on macOS arm64 with the GitHub releases API and by downloading each asset, computing `shasum -a 256` and running the binary (`--version` / `version`). These are the pinned versions of ADR 0012 and maintainer decision M1-R3, used by `scripts/install-check-tools.sh` and the CI workflows.
+
+| Tool | Version | Official release asset | SHA-256 |
+|---|---|---|---|
+| cargo-deny | 0.22.3 | `cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz` from <https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.3> | `be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9` (also published as `.sha256`) |
+| cargo-nextest | 0.9.154 | `cargo-nextest-0.9.154-universal-apple-darwin.tar.gz` from <https://github.com/nextest-rs/nextest/releases/tag/cargo-nextest-0.9.154> | `0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8` (also published as `.sha256`) |
+| gitleaks | 8.30.1 | `gitleaks_8.30.1_darwin_arm64.tar.gz` from <https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1> | `b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5` (from `gitleaks_8.30.1_checksums.txt`) |
+
+Notes:
+- The cargo-nextest 0.9.154 release publishes no `aarch64-apple-darwin` tarball (only `universal-apple-darwin`, `.b2` and `.sha256` for macOS); the verified universal tarball is used and reports host `aarch64-apple-darwin` on the reference machine.
+- Tarball layouts observed: `cargo-deny-0.22.3-aarch64-apple-darwin/{cargo-deny,LICENSE-*,README.md}`; `cargo-nextest` at the root of its tarball; `gitleaks`, `LICENSE`, `README.md` at the root of its tarball.
+- Local verification: `scripts/install-check-tools.sh` downloads the three assets, verifies each SHA-256 (`OK`), installs them and reports `cargo-deny 0.22.3`, `cargo-nextest 0.9.154 (9849ad241 2026-12-14)` and `gitleaks 8.30.1`.

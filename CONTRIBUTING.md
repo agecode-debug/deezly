@@ -6,23 +6,25 @@ Deezly is in early development. Contributions, reviews, and issue reports are we
 
 - macOS 15 or later on Apple Silicon, with Xcode Command Line Tools (`xcode-select --install`).
 - [rustup](https://rustup.rs); the pinned toolchain (Rust 1.101.0) is selected by `rust-toolchain.toml`.
-- Local check tools: `brew install cargo-deny cargo-nextest gitleaks`.
+- Local check tools: `cargo-deny` 0.22.3, `cargo-nextest` 0.9.154 and `gitleaks` 8.30.1. Run `scripts/install-check-tools.sh` to download the pinned official release binaries (SHA-256 verified) into `target/check-tools/bin`, then add that directory to `PATH`.
 
 ## Checks
 
 Run the same checks as CI before you open a pull request:
 
 ```sh
+scripts/install-check-tools.sh
+export PATH="$PWD/target/check-tools/bin:$PATH"
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-cargo nextest run --workspace --all-features --locked --profile ci --no-tests=pass
+cargo nextest run --workspace --all-features --locked --profile ci
 cargo test --workspace --doc --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo deny --locked check
 gitleaks git --config .gitleaks.toml --redact --no-banner
 ```
 
-`--no-tests=pass` is temporary while the M1 skeleton has no tests; remove it once test suites exist at M2. Add a test or a dated manual checklist for every behavior change.
+Nextest fails when no test runs. Add a test or a dated manual checklist for every behavior change.
 
 ## Branches, commits and pull requests
 
