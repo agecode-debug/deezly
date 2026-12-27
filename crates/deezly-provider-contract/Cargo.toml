@@ -6,5 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+[dependencies]
+deezly-domain = { path = "../deezly-domain", version = "0.1.0" }
+thiserror.workspace = true
+tokio-util.workspace = true
+
 [lints]
 workspace = true

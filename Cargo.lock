@@ -156,6 +156,11 @@ version = "0.1.0"
 [[package]]
 name = "deezly-provider-contract"
 version = "0.1.0"
+dependencies = [
+ "deezly-domain",
+ "thiserror",
+ "tokio-util",
+]
 
 [[package]]
 name = "deezly-provider-deezer"
@@ -164,6 +169,13 @@ version = "0.1.0"
 [[package]]
 name = "deezly-provider-fake"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "deezly-domain",
+ "deezly-provider-contract",
+ "tokio",
+ "tokio-util",
+]
 
 [[package]]
 name = "deezly-provider-local"
