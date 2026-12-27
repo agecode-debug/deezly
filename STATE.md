@@ -1,7 +1,7 @@
 # STATE.md — Deezly
 
-- Last updated: 2026-12-27 (session 10)
-- Current phase: Phase 2 — **M1 closed** by maintainer decision M1-R1 on 2026-12-27; **M2 (domain and fictitious provider) plan written, awaiting maintainer validation** (section "M2 execution plan" below). G0 and G1 are closed (2026-12-27); ADRs 0001–0017 are Accepted. Public product name: Deezly (ADR 0017, brand risk accepted); repository public without prior legal advice (ADR 0016): <https://github.com/agecode-debug/deezly>. Contact channel: GitHub account `agecode-debug` (private vulnerability reporting enabled), confirmed as the only channel by decision M1-R4. The public history was rewritten once on 2026-12-27 under decision M1-R2 so every commit carries a body, REQ/ADR references and DCO sign-off (mapping in session 10). M1 provides the empty workspace skeleton, open-source files, CI, branch protection and bundle script; no product feature code has been written (AGENT.md §13).
+- Last updated: 2026-12-27 (session 11)
+- Current phase: Phase 2 — **M1 closed** by maintainer decision M1-R1 on 2026-12-27; **M2 (domain and fictitious provider) plan validated by the maintainer on 2026-12-27 ("Je valide") and in progress** (section "M2 execution plan" below). G0 and G1 are closed (2026-12-27); ADRs 0001–0017 are Accepted. Public product name: Deezly (ADR 0017, brand risk accepted); repository public without prior legal advice (ADR 0016): <https://github.com/agecode-debug/deezly>. Contact channel: GitHub account `agecode-debug` (private vulnerability reporting enabled), confirmed as the only channel by decision M1-R4. The public history was rewritten once on 2026-12-27 under decision M1-R2 so every commit carries a body, REQ/ADR references and DCO sign-off (mapping in session 10). M1 provides the empty workspace skeleton, open-source files, CI, branch protection and bundle script; no product feature code has been written (AGENT.md §13).
 - Session opening note (session 1): `STATE.md`, `SPEC.md`, and ADRs did not exist at session start; the folder contained only `AGENT.md`. The session opened Phase 0 (§12).
 
 ## Gate status
@@ -57,9 +57,9 @@
 - Action and cache versions: verify at implementation time (ADR 0012).
 - No product feature code in M1; no Deezer live request; no binary release.
 
-## M2 execution plan — awaiting maintainer validation (written 2026-12-27, session 10)
+## M2 execution plan — validated by the maintainer on 2026-12-27 (written 2026-12-27, session 10)
 
-- Status: **Awaiting maintainer validation** (AGENT.md §3.2). Writing this plan does not start M2.
+- Status: **In progress** — validated by the maintainer on 2026-12-27 ("Je valide"); increments 1–6 are executed on `feat/` branches with one pull request each.
 - Objective: provider-agnostic domain core and provider contract, proven by a fictitious provider and a second local/test provider; first real test suites in CI; CI check tools pinned (decision M1-R3); `--no-tests=pass` removed.
 - Inputs: `ROADMAP.md` M2 exit criteria; ADRs 0002, 0003, 0006, 0009, 0011, 0012; `SPEC.md` REQ-102 to REQ-106, REQ-201, REQ-202, REQ-301, REQ-302, REQ-403, REQ-405; decisions M1-R1 to M1-R4.
 - Scope: domain models and rules, capability model, normalised errors, provider port and contract suite, fake provider, minimal fixture-backed local/test provider, minimal SQLite store for local playlists and queue snapshot, composition-root provider registry and presentation logic; CI tool pinning; tests, docs and traceability. No Deezer code or network call; no UI (`deezly-ui` stays the empty binary); no audio decoding (`deezly-audio` stays empty); no Keychain code (`deezly-keychain` stays empty); no real audio files.
