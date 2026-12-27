@@ -46,7 +46,7 @@
   3. A second local or test provider is added by touching only its module and its registration (proof of AGENT.md §7.A); core and interface unchanged.
   4. Capability model tests show that unsupported capabilities hide or disable actions with an explanation.
   5. CI passes with no real network access and no real credentials.
-- **Status**: Ready to close — to ratify — plan written in `STATE.md` (session 10) and validated by the maintainer on 2026-12-27 (session 11); increments 1–6 executed on `feat/` branches with one pull request each (PRs #6–#11); all five exit criteria demonstrated with evidence in `docs/verification/m2-report.md` §3 and concrete tests in `docs/verification/traceability.md`; decisions M2-R1 and M2-R2 await the maintainer; only the maintainer closes the milestone (AGENT.md §10.2).
+- **Status**: Ready to close — to ratify — plan written in `STATE.md` (session 10) and validated by the maintainer on 2026-12-27 (session 11); increments 1–6 executed on `feat/` branches with one pull request each (PRs #6–#11), plus the documentation-only close-out record PR #12; all five exit criteria demonstrated with evidence in `docs/verification/m2-report.md` §3 and concrete tests in `docs/verification/traceability.md`; decisions M2-R1 and M2-R2 await the maintainer; only the maintainer closes the milestone (AGENT.md §10.2).
 
 ## M3 — First real providers: Deezer (primary) and local library (secondary)
 
