@@ -1,2 +1,5 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+# cast_possible_truncation is not allowed workspace-wide: at M4, use
+# #[expect(clippy::cast_possible_truncation, reason = "...")] inside deezly-audio only (ADR 0012).
+# too_many_lines is allowed only on test functions, per site, with a reason (ADR 0012).
