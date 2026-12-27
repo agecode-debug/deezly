@@ -1,8 +1,8 @@
 # ROADMAP.md — Deezly
 
-- Version: 0.2.3 (M1 closed; M2 plan awaiting validation)
+- Version: 0.2.4 (M1 closed; M2 plan validated, M2 in progress)
 - Date: 2026-12-27
-- Status: G0, G1 and M1 closed on 2026-12-27 (G1-D1, G1-D2, M1-R1; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). M1 was ratified and closed by the maintainer on 2026-12-27 (decision M1-R1); the outcomes of decisions M1-R1 to M1-R4 and the evidence are in `docs/verification/m1-report.md`. The M2 plan is written in `STATE.md` (session 10) and awaits maintainer validation. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure; 0.2.3 records M1 closure and the M2 plan.
+- Status: G0, G1 and M1 closed on 2026-12-27 (G1-D1, G1-D2, M1-R1; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). M1 was ratified and closed by the maintainer on 2026-12-27 (decision M1-R1); the outcomes of decisions M1-R1 to M1-R4 and the evidence are in `docs/verification/m1-report.md`. The M2 plan is written in `STATE.md` (session 10) and was validated by the maintainer on 2026-12-27 (session 11, "Je valide"); M2 is in progress. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure; 0.2.3 recorded M1 closure and the M2 plan; 0.2.4 records the M2 validation.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
@@ -46,7 +46,7 @@
   3. A second local or test provider is added by touching only its module and its registration (proof of AGENT.md §7.A); core and interface unchanged.
   4. Capability model tests show that unsupported capabilities hide or disable actions with an explanation.
   5. CI passes with no real network access and no real credentials.
-- **Status**: Awaiting validation — plan written in `STATE.md` (session 10); no M2 code before maintainer validation.
+- **Status**: In progress — plan written in `STATE.md` (session 10) and validated by the maintainer on 2026-12-27 (session 11); increments 1–6 executed on `feat/` branches with one pull request each.
 
 ## M3 — First real providers: Deezer (primary) and local library (secondary)
 
