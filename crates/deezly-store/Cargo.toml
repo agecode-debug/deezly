@@ -6,5 +6,17 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+[dependencies]
+async-trait.workspace = true
+deezly-domain = { path = "../deezly-domain", version = "0.1.0" }
+directories = "6.0.0"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+serde_json.workspace = true
+uuid = { version = "1.30.0", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1.55.0", features = ["macros", "rt", "test-util"] }
+
 [lints]
 workspace = true
