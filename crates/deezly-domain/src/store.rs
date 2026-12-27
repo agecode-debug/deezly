@@ -6,7 +6,8 @@ use async_trait::async_trait;
 
 use crate::ids::{PlaylistId, TrackId};
 use crate::model::Playlist;
-use crate::snapshot::QueueSnapshot;
+use crate::playlist::PlaylistRuleError;
+use crate::snapshot::{QueueSnapshot, SnapshotError};
 
 /// Closed error set at the local store boundary.
 #[derive(Debug, thiserror::Error)]
@@ -14,6 +15,12 @@ pub enum StoreError {
     /// The backend (SQLite or file system) reported an error.
     #[error("store backend error: {0}")]
     Backend(#[source] Box<dyn Error + Send + Sync>),
+    /// A playlist rule rejected the operation.
+    #[error("playlist rule error: {0}")]
+    Rule(#[from] PlaylistRuleError),
+    /// A queue snapshot document is invalid.
+    #[error("invalid queue snapshot: {0}")]
+    Snapshot(#[from] SnapshotError),
     /// The store file has a schema version newer than this build supports.
     #[error("store schema version {found} is newer than supported version {supported}")]
     NewerSchema {
