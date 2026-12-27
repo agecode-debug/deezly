@@ -1,8 +1,8 @@
 # ROADMAP.md — Deezly
 
-- Version: 0.2.2 (M1 ready to close — to ratify)
+- Version: 0.2.3 (M1 closed; M2 plan awaiting validation)
 - Date: 2026-12-27
-- Status: G0 and G1 closed on 2026-12-27 (G1-D1 and G1-D2; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). The M1 plan was validated by the maintainer on 2026-12-27 (`STATE.md` session 9); all M1 exit criteria are met and M1 is ready to close, awaiting maintainer ratification. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure.
+- Status: G0, G1 and M1 closed on 2026-12-27 (G1-D1, G1-D2, M1-R1; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). M1 was ratified and closed by the maintainer on 2026-12-27; decisions M1-R2 (public history rewritten with bodies, references and DCO sign-off), M1-R3 (CI check tools pinned at M2) and M1-R4 (GitHub contact only) are recorded in `docs/verification/m1-report.md` §2. The M2 plan is written in `STATE.md` (session 10) and awaits maintainer validation. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure; 0.2.3 records M1 closure and the M2 plan.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
@@ -34,7 +34,7 @@
   3. CI runs on macOS arm64 and passes: format, Clippy with warnings denied, tests, documentation build, dependency license allowlist, vulnerability audit, secret scan.
   4. License decision (ADR 0011) is accepted; LICENSE-MIT, LICENSE-APACHE, README (public name Deezly per ADR 0017, unofficial status and risks stated), CONTRIBUTING, CODE_OF_CONDUCT (real contact channel), and SECURITY (real reporting channel) exist; `CHANGELOG.md` is updated.
   5. Branch and pull-request workflow is in use; main stays buildable; the public GitHub repository is opened once the criterion 4 files and the public name Deezly (ADR 0017) exist, after a full-history secret scan (ADR 0016).
-- **Status**: Ready to close — to ratify. Plan validated 2026-12-27; all five exit criteria met (public repository, PRs #1 and #2 merged, CI green, branch protection with required checks `ci`, `pr-title`, `dco`, private vulnerability reporting enabled; evidence and deviations in `docs/verification/m1-report.md`). Closure requires the maintainer's decision.
+- **Status**: Closed by maintainer (decision M1-R1, 2026-12-27). Plan validated 2026-12-27; all five exit criteria met (public repository, PRs #1–#3 merged, CI green, branch protection with required checks `ci`, `pr-title`, `dco`, private vulnerability reporting enabled; evidence and deviations in `docs/verification/m1-report.md`). Post-closure decisions: M1-R2 public history rewritten with bodies, references and DCO sign-off (D6 resolved); M1-R3 CI check tools pinned at M2 (D3 accepted for M1); M1-R4 GitHub contact only. M1 scope stays empty: no product code.
 
 ## M2 — Domain and fictitious provider
 
@@ -46,7 +46,7 @@
   3. A second local or test provider is added by touching only its module and its registration (proof of AGENT.md §7.A); core and interface unchanged.
   4. Capability model tests show that unsupported capabilities hide or disable actions with an explanation.
   5. CI passes with no real network access and no real credentials.
-- **Status**: Not started.
+- **Status**: Awaiting validation — plan written in `STATE.md` (session 10); no M2 code before maintainer validation.
 
 ## M3 — First real providers: Deezer (primary) and local library (secondary)
 
