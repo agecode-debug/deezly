@@ -134,3 +134,18 @@ Decision D0 (2026-12-26, `docs/g0/goal-clarification.md` §8): the maintainer am
 - Q-C4: Does Deezer offer an OAuth public-client flow (PKCE) for native apps? Not verified; reference docs are login-gated.
 - Q-C5: What are the numeric API quotas? Not verified; the linked page is login-gated.
 - Q-C6: Legal review of stream decryption and of a public repository for the unofficial provider: recommended before any public release (decision D0 risk note).
+
+## 8. Addendum — G1 re-verification (2026-12-27)
+
+Re-checked on 2026-12-27 before submitting the G1 dossier, to confirm that the classifications above still rest on current primary pages.
+
+| Source | Check on 2026-12-27 | Result |
+|---|---|---|
+| https://developers.deezer.com/termsofuse | HTTP 200, page read | "Last updated: 27 October 2026" unchanged; §III.3 (recordings only through the Deezer Widget), §III.4 (no local copies or Content database), §III.5, §III.10 and §V unchanged as cited in §1–§3 |
+| Deezer developer FAQ | HTTP 200 | Still available; no change to the 30-second preview and partner SDK statements cited in §2 |
+| Deezer Help "Audio Quality" | HTTP 200 | Tiers confirmed: Standard 128 kb/s MP3, Better 320 kb/s MP3, High Fidelity 1411 kb/s FLAC (page updated 2026-07-28) |
+| Deezer Help "HiFi" | Consulted through `docs/research/2026-12-27-audio-stack.md` §6 | Web player listed among HiFi-capable clients; up to 24-bit/192 kHz FLAC for eligible paid subscribers since 2026-10-14 (page updated 2026-10-14) |
+
+- No classification changed: the undocumented web-player capabilities remain **Forbidden by Deezer terms — accepted risk by dated maintainer decision D0** (§3.1); rules 1–9 of §6 apply unchanged.
+- No live request was sent to Deezer during G1 (no ARL, key or account was used). The exact private-interface behaviour stays "to verify at M3" (`docs/research/2026-12-27-deezer-unofficial-interface.md` §5; ADR 0015).
+- The interface, runtime key retrieval and in-memory stream decryption are bounded by ADR 0015; legal review (Q-C6) is still required before any public release.

@@ -1,0 +1,64 @@
+# G1 Gate Report — Phase 1 (Architecture)
+
+- Date: 2026-12-27
+- Phase: Phase 1 — gate G1 (architecture), AGENT.md §13
+- Status: G1 dossier submitted for maintainer validation. No product code was written. Phase 2 / M1 starts after G1 validation.
+
+## 1. Summary (five lines)
+
+1. G0 was validated on 2026-12-27 (decision D1, `docs/g0/report.md` §7) and Phase 0 was committed to git (`20ff52d`); this phase produced the architecture dossier only, with no product code.
+2. Fifteen ADRs (0001–0015, status **Proposed**) fix the toolchain (Rust 1.101.0), a 10-crate workspace, a Tokio runtime with a single supervisor actor, an egui/eframe 0.38.1 interface with narrow macOS integration crates, Symphonia + cpal + rubato + rtrb audio, a capability-based provider contract, Keychain-only ARL storage, a bounded metadata cache with no audio or images on disk, SQLite storage, no telemetry, the MIT OR Apache-2.0 license, GitHub Actions on `macos-26`, an ad-hoc signed sandboxed bundle without updater, macOS 15+ arm64, and the unofficial Deezer provider under guardrails.
+3. Non-functional budgets are quantified (NFB-01 to NFB-13) with a reproducible protocol in `docs/verification/nfr-budgets.md`; no product budget is measured yet, and the only measured baseline is the UI spike release binary at 14,883,344 bytes (14.2 MiB).
+4. Two isolated spikes compile and pass on the reference machine: `ui-smoke` (eframe 0.38.1) builds a release arm64 binary; `stack-smoke` passes 10/10 checks (Keychain round-trip, cpal silent stream, SQLite `user_version`, Symphonia WAV decode, MD5, synthetic Blowfish-CBC, Tokio/reqwest/async-trait/rtrb/zeroize). No request was sent to Deezer.
+5. `SPEC.md` 0.2 (48 REQ, 12 NFR, consolidated capability matrix, target architecture), the threat model, `ROADMAP.md` 0.2, and the G0 and compliance addenda are ready; the maintainer is asked to validate G1 and accept ADRs 0001–0015.
+
+## 2. Decisions requested from the maintainer
+
+| # | Decision | Options | Default recommendation |
+|---|---|---|---|
+| G1-D1 | Validate the G1 dossier and move ADRs 0001–0015 to Accepted | Validate as written / request changes / reject an ADR | **Validate as written** and accept ADRs 0001–0015 |
+| G1-D2 | Project license and dependency policy (ADR 0011) | Approve MIT OR Apache-2.0 with the allowlist (MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2/3-Clause, ISC, Zlib, MPL-2.0, Unicode-3.0, CC0-1.0) / choose another license / change the allowlist | **Approve** ADR 0011 as written |
+| G1-D3 | Platform floor (ADR 0014) | macOS 15+ arm64 only / macOS 26+ / macOS 15+ universal | **Approve** macOS 15.0 minimum, arm64 only |
+| G1-D4 | Packaging and updates for v1 (ADR 0013) | Sandboxed `.app` bundle with four entitlements, ad-hoc signature, no notarization and no updater in v1; Developer ID, notarization and Sparkle later by new ADR / obtain Developer ID now / Mac App Store | **Approve** ADR 0013 as written |
+| G1-D5 | Deezer paid account for the M3 dated live check (carried from G0 decision D2) | Maintainer provides their own paid account for the M3 manual check only, never committed or logged / no account available, Deezer live checks stay unchecked | **Provide at M3**; required to pass the M3 gate |
+
+Carried unchanged from G0 and not re-opened here: D3 (neutral public name before any public announcement; "Deezly" is a working name) and D4 (secondary providers: local library in M3, OpenSubsonic deferred, Audius deferred).
+
+## 3. Evidence — deliverables and verification status
+
+| Deliverable (AGENT.md §13) | Path | Status |
+|---|---|---|
+| 1. ADRs 0001–0015, status Proposed | `docs/adr/0001-…` to `0015-unofficial-deezer-provider-under-guardrails.md` | Written 2026-12-27; each has context, questions, ≥ 2 credible options plus a minimal option, weighted criteria defined before scoring, scoring, decision, consequences, re-examination conditions, sources |
+| 2. NFR budgets and measurement protocol | `docs/verification/nfr-budgets.md` | Written 2026-12-27: 13 budgets, reference machine, tools, `DEEZLY_MEASURE=1`, protocols P1–P8, record template, status |
+| 3. SPEC 0.2 | `SPEC.md` | Written 2026-12-27: consolidated matrix (§6), quantified NFRs (§7), target architecture one page (§10); 48 REQ, 12 NFR unchanged |
+| 4. Threat model | `docs/security/threat-model.md` | Written 2026-12-27: assets, adversaries, surfaces, 22 threats, residual risks, verification map |
+| 5. Prototype results | `docs/research/2026-12-27-prototypes.md`, `spikes/README.md`, `spikes/ui-smoke/`, `spikes/stack-smoke/` | Written and run 2026-12-27 |
+| 6. ROADMAP, STATE, open questions | `ROADMAP.md` 0.2, `STATE.md` (session 5), §4 of this report | Updated 2026-12-27 |
+| Research notes feeding the ADRs | `docs/research/2026-12-27-ui-stack-and-macos-integration.md`, `-rust-dependencies.md`, `-audio-stack.md`, `-platform-distribution-ci.md`, `-deezer-unofficial-interface.md` | Written 2026-12-27 with URLs, consultation dates and "Not verified" sections |
+| G0 validation addendum | `docs/g0/report.md` §7 | Written 2026-12-27 |
+| Deezer G1 re-verification | `docs/compliance/deezer.md` §8 | Written 2026-12-27 |
+| Changelog | `CHANGELOG.md` | Updated 2026-12-27 |
+
+### Verification record (what was checked, what was not)
+
+- **Verified directly on 2026-12-27 (primary sources)**: crates.io API for the version, license and `rust-version` of every selected crate; local cargo registry sources for the signatures that failed at first compile (`eframe-0.38.1/src/epi.rs`, `egui-0.38.1/src/containers/panel.rs`, `cpal-0.18.2/src/traits.rs`, `security-framework-3.7.0/src/passwords.rs` and `passwords_options.rs`); Rust release pages; Apple developer documentation (notarization, sandbox, entitlements, Reduce Motion); GitHub documentation and runner images (labels, images, billing); Deezer developer terms (HTTP 200, "Last updated: 27 October 2026"), Deezer FAQ and Deezer Help audio-quality and HiFi pages; project repositories and issue trackers for egui, AccessKit, cpal, Symphonia, rodio, Sparkle, UniFFI, iced, GPUI, muda, souvlaki, notify-rust.
+- **Verified locally (spikes, 2026-12-27)**: `spikes/ui-smoke`: first attempt failed with 3 compile errors, fixed, `cargo build --release --offline` exit 0, binary `Mach-O 64-bit executable arm64`, 14,883,344 bytes, 399 resolved packages. `spikes/stack-smoke`: first two attempts failed with 6 compile errors, fixed, `cargo test --offline -- --test-threads=1` exit 0, **10 passed, 0 failed**, including a cpal silent output stream (`channels: 2, sample_rate: 48000, buffer_size: Default`) and a Keychain set/read/delete round-trip on a throw-away service (item gone after delete).
+- **Checked on the documents (2026-12-27)**: fifteen ADR files present with status Proposed; every ADR has options, weighted criteria and re-examination sections; `SPEC.md` still holds 48 `REQ-xxx` and 12 `NFR-xxx`; each REQ and NFR is cited in `ROADMAP.md`; internal file references resolve; `.gitignore` excludes `target/`, `spikes/**/target/` and `.DS_Store`; no secret, real key or real credential is present in the repository; spikes hold synthetic values only; `git status` clean after the G1 commit.
+- **Not verified (no product code exists at G1)**: runtime behaviour of the UI stack (launch, rendering, AccessKit tree, menus, media keys), all NFR-003 budgets, first sound, 120 Hz smoothness (reference machine has no 120 Hz display), VoiceOver and keyboard navigation, launch on a real macOS 15 machine, ad-hoc signing with Hardened Runtime and sandbox on a CommandLineTools-only machine, Keychain item accessibility class and Keychain inside a sandboxed bundle, rubato resampling and cpal device-change paths, minimum macOS of egui/eframe, and the entire live Deezer protocol (gateway methods, media request, key retrieval and fingerprint, decryption layout, listen-report call, quality ids, entitlement fields, session-expiry signal, rate-limit responses). **No request was sent to Deezer during G1**; no ARL, key or account was used.
+
+## 4. Risks and open questions
+
+- **R1 — Legal and account risk (accepted by D0)**: the undocumented Deezer interface is Forbidden by Deezer terms and used under the dated maintainer decision and AGENT.md R4; account suspension, endpoint breakage and takedown risk remain; legal advice (Q-C6) is required before any public release; repository stays private.
+- **R2 — Unverified Deezer protocol**: every private-interface detail is documented from secondary prior art only. M3 gate: a dated record must verify endpoints, key retrieval, fingerprint, decryption (synthetic fixture + one real track), listen report, quality ids, entitlement and expiry with the maintainer's paid account (D2). If any finding contradicts ADR 0015 or a guardrail, work stops and the divergence is reported (R3, R12).
+- **R3 — Public API dependence for catalogue and search**: `api.deezer.com` availability is uncertain (30-second previews Uncertain; unauthenticated access may change in January 2027, unconfirmed). The provider returns `Unavailable` and shows fresh cached metadata if available; no private catalogue endpoint is added without an ADR.
+- **R4 — UI stack risk (egui 0.38.1, pre-1.0)**: API drift already shown by the spike (`App::ui`, `Ui`-based panels); open gaps: dead keys on macOS (#4439), menu-bar accessibility role (#9084), secondary viewports without an AccessKit tree (#9342, affects the Preferences window), wrapper crates of uneven activity (`souvlaki`, `notify-rust` preview feature). Re-examination conditions are in ADR 0004; the SwiftUI shell with UniFFI is the documented fallback.
+- **R5 — Budgets unmeasured**: all NFR budgets are targets until M4/M5; NFB-09 (120 Hz) cannot be measured on the reference machine; the macOS 15 floor is checked by deployment target, link inspection and a `macos-15` CI job, not yet by launching on macOS 15 hardware.
+- **R6 — CI cost on a private repository**: $12/month included compute on GitHub Free, $0.062/min macOS after; target is a typical `ci` run under 10 minutes (about $0.62), so pushes are batched and concurrent runs cancelled; the M1 PR measures the real duration.
+- **R7 — Distribution limits of ad-hoc signing**: other Macs block ad-hoc builds through Gatekeeper; no notarization and no auto-update in v1; stated in release notes; a Developer ID membership ($99/year) and a new ADR are needed for signed releases.
+- **R8 — Branding**: "Deezly" is derived from "Deezer"; neutral public name required before any public announcement (G0 D3, still pending); bundle identifier `app.deezly.music` stays stable across a rename.
+- **R9 — Dependencies**: MPL-2.0 (Symphonia) allowed for unmodified crates; three native-integration crates and audio crates to watch via cargo-deny advisories; transitive tree (399 packages with UI stack in the spike) reviewed at M1.
+- **Open questions**: G1-D1 to G1-D5 above; whether the maintainer holds an Apple Developer Program membership; availability of a 120 Hz display and of a macOS 15 machine for M5 checks; choice of the third-party notice tool and the cache action at M1/M5.
+
+## 5. Next action
+
+The maintainer reviews this dossier and answers G1-D1 to G1-D5 (G1 validation moves ADRs 0001–0015 to Accepted). After validation, the agent writes the M1 plan in `STATE.md` (AGENT.md §3.2) and, once validated, starts M1: install Rust 1.101.0, create the 10-crate workspace skeleton with workspace lints, `.cargo/config.toml` (deployment target 15.0), the `macos-26` CI workflow, license files and open-source drafts, `deny.toml`, `.gitleaks.toml`, the traceability table and `scripts/bundle.sh`. No product code before G1 validation.
