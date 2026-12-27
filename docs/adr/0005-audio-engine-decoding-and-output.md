@@ -1,6 +1,6 @@
 # ADR 0005 — Audio Engine, Decoding and Output
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC REQ-204, REQ-301, REQ-303–REQ-305, REQ-307, REQ-502, NFR-003; AGENT.md §7.B; ADR 0003, ADR 0006, ADR 0015
 - Evidence: `docs/research/2026-12-27-audio-stack.md`, `docs/research/2026-12-27-rust-dependencies.md`, `docs/research/2026-12-27-prototypes.md`

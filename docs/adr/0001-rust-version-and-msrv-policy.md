@@ -1,6 +1,6 @@
 # ADR 0001 — Rust Version and MSRV Policy
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC NFR-001, REQ-801, REQ-802; `docs/research/2026-12-27-rust-dependencies.md` §1
 - Evidence: crates.io API and official Rust sources consulted on 2026-12-27

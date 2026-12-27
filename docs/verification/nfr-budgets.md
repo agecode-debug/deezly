@@ -1,8 +1,8 @@
 # Non-Functional Budgets and Measurement Protocol
 
-- Version: 1.0 (proposed at gate G1)
+- Version: 1.0 (validated at gate G1)
 - Date: 2026-12-27
-- Status: Proposed — submitted for G1 validation. Quantifies SPEC NFR-003 and REQ-704 (AGENT.md §7.B, §13.2).
+- Status: Validated at G1 (2026-12-27). Quantifies SPEC NFR-003 and REQ-704 (AGENT.md §7.B, §13.2).
 - Rule: a budget is a target verified by a dated measurement, not a claim. At G1 no product code exists, so **no product budget has been measured**. The first measurement is taken at M4, the final one at M5. Every result is archived in `docs/verification/` with this protocol, the machine, the macOS version, the commit and the raw data. A missed budget is recorded and fixed, or a new budget is proposed through a SPEC change or an ADR — never dropped silently (R3, R6).
 
 ## 1. Reference machine

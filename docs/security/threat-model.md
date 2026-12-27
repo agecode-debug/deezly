@@ -2,7 +2,7 @@
 
 - Version: 1.0 (gate G1)
 - Date: 2026-12-27
-- Status: Proposed — submitted for G1 validation (AGENT.md §9, §13.4)
+- Status: Validated at G1 (2026-12-27); TM-03 and the Deezer residual risk updated by ADR 0016 (repository public without prior legal advice).
 - Scope: Deezly v1 on macOS 15+ arm64: the app bundle, its local data, its credentials, its network exchanges with providers (Deezer unofficial provider, local library; later providers follow this model review).
 - Review triggers: new provider, new credential kind, new entitlement, new network destination, new dependency class, signing/update change, telemetry proposal, each milestone gate, and a yearly review.
 
@@ -58,7 +58,7 @@ Assets are listed first, then adversaries and trust boundaries, then threats wit
 |---|---|---|---|---|
 | TM-01 | ARL stolen from disk by another process or backup | Keychain only; never in preferences, SQLite, logs or files; requirement of this-device-only, non-synced accessibility class; sign-out deletes the item | ADR 0007, REQ-601 | Fake-store unit tests; dated Keychain manual checklist (M3, M5); search of store/log files for synthetic token in tests |
 | TM-02 | Secret leaks into logs or error text | `SecretBytes` and key material render as `[REDACTED]`; no `Display`; HTTP logs contain method, host, path template, status, duration only; third-party log targets off even in debug; URLs stripped from errors | ADR 0010, ADR 0015, REQ-602 | Redaction unit tests with synthetic secrets at debug level; log-capture test on failed auth and stream resolution |
-| TM-03 | Secret committed or embedded | No key constant, no key URL, no real fixture; synthetic keys generated in tests; gitleaks history scan in CI; repository private until legal advice | ADR 0012, ADR 0015, R5, REQ-208 | CI `gitleaks git`; review |
+| TM-03 | Secret committed or embedded | No key constant, no key URL, no real fixture; synthetic keys generated in tests; gitleaks history scan in CI and before public opening; public repository (ADR 0016) with no secret in history | ADR 0012, ADR 0015, ADR 0016, R5, REQ-208 | CI `gitleaks git`; review |
 | TM-04 | ARL intercepted or sent to the wrong host | HTTPS only with system TLS (`native-tls`); ARL attached explicitly as a header to Deezer gateway/media hosts only, not via a cookie jar; public API and CDN calls carry no ARL unless M3 verifies CDN needs it; redirects limited and sensitive headers not forwarded across hosts | ADR 0015 | httpmock tests asserting headers per endpoint; redirect test; manual network capture (M5) |
 | TM-05 | Signed media URL leaks (logs, cache, disk, error) | URL held in memory only; never logged or persisted; stripped from errors; no HTTP disk cache; cover art memory-only | ADR 0008, 0010, 0015 | Unit tests on error formatting and logging; storage-layer test (REQ-209) |
 | TM-06 | Decrypted audio written to disk | No audio write path exists; streaming decrypt in memory → decoder → ring buffer → output; storage layer has no audio API; local files opened read-only | ADR 0005, 0008, 0015, REQ-209, REQ-502 | Storage-layer tests; code review of write calls; manual check of no download/export action |
@@ -84,7 +84,7 @@ Assets are listed first, then adversaries and trust boundaries, then threats wit
 - **Swap and compressed memory**: macOS may page process memory to disk; the app cannot control this. Audio and key material are never written to files by the app, but the OS swap is outside its control (accepted; disclosed).
 - **Same-user memory inspection**: a process running as the same user with debugging rights can read the ARL and key from live memory (TM-07). Accepted for a desktop app; mitigations reduce lifetime and persistence.
 - **Clipboard managers** (TM-18) and input-method or accessibility tools that read focused fields.
-- **Undocumented Deezer interface**: account suspension, endpoint changes and legal risk are accepted by dated maintainer decision D0 (`docs/compliance/deezer.md` §3.1); legal advice precedes any public release.
+- **Undocumented Deezer interface**: account suspension, endpoint changes and legal risk are accepted by dated maintainer decisions D0 and ADR 0016 (`docs/compliance/deezer.md` §3.1, §9); the repository is public without prior legal advice (accepted risk).
 - **Ad-hoc distribution**: without Developer ID and notarization, users cannot cryptographically verify the origin of a build; stated in release notes; resolved by ADR 0013 when a membership exists.
 - **Third-party decoders and crates**: memory-safe Rust reduces memory-corruption risk but does not remove parser bugs; mitigated by advisories in CI, bounded inputs and prompt updates.
 - **Out of scope**: kernel or hypervisor compromise, physical access with an unlocked session, coercion of the user, Deezer server compromise, compromise of the compiler or Apple toolchain, and legal compliance of the interface itself (handled in `docs/compliance/`).

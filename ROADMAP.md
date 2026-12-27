@@ -1,8 +1,8 @@
 # ROADMAP.md — Deezly
 
-- Version: 0.2 (G1)
+- Version: 0.2.1 (G1 closed)
 - Date: 2026-12-27
-- Status: G0 closed by maintainer decision D1 on 2026-12-27; G1 dossier submitted for validation. On 2026-12-27 the maintainer approved G1-D3, G1-D4 and G1-D5; G1-D1 and G1-D2 are pending (see `STATE.md` session 7). No product code before G1 validation. Version 0.1.1 was the G0 revision of 2026-12-26.
+- Status: G0 and G1 closed by maintainer decisions on 2026-12-27 (G1-D1 and G1-D2 validated the G1 dossier; ADRs 0001–0016 Accepted). Repository visibility: public without prior legal advice (ADR 0016; opening conditions in M1). M1 plan awaiting maintainer validation (`STATE.md` session 8). Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
@@ -10,7 +10,7 @@
 | Gate | Status | Date | Reference |
 |---|---|---|---|
 | G0 — Scope and compliance | Closed by maintainer (decision D1) | 2026-12-27 | `docs/g0/report.md` §7 addendum |
-| G1 — Architecture | Awaiting maintainer validation (G1-D3, G1-D4, G1-D5 approved; G1-D1, G1-D2 pending) | 2026-12-27 | `docs/g1/report.md` §6 addendum |
+| G1 — Architecture | Closed by maintainer (decisions G1-D1 and G1-D2) | 2026-12-27 | `docs/g1/report.md` §7 addendum (ADRs 0001–0016 Accepted) |
 
 ## M0 — Framing (Phase 0, gate G0)
 
@@ -26,15 +26,15 @@
 ## M1 — Skeleton, CI and tooling
 
 - **Objective**: validated architecture and a buildable, checked, documented empty product skeleton.
-- **Prerequisite**: G1 validated (maintainer accepts ADRs 0001–0015 and validates the G1 dossier: budgets protocol, SPEC 0.2, threat model); M1 plan written and validated in `STATE.md`.
+- **Prerequisite**: G1 validated on 2026-12-27 (decisions G1-D1 and G1-D2; ADRs 0001–0016 Accepted); M1 plan written in `STATE.md` (session 8) and awaiting maintainer validation.
 - **Requirements covered**: REQ-101 (skeleton part), REQ-801, REQ-802; NFR-001, NFR-009, NFR-010.
 - **Exit criteria**:
-  1. All G1 ADRs are accepted by the maintainer; `SPEC.md` 0.2, `docs/security/threat-model.md`, and budgets protocol in `docs/verification/` are validated.
+  1. All G1 ADRs are accepted by the maintainer; `SPEC.md` 0.2.1 (validated at G1), `docs/security/threat-model.md`, and the budgets protocol in `docs/verification/` are validated.
   2. The workspace builds on macOS arm64 with the pinned toolchain.
   3. CI runs on macOS arm64 and passes: format, Clippy with warnings denied, tests, documentation build, dependency license allowlist, vulnerability audit, secret scan.
-  4. License decision (ADR) is accepted; LICENSE, README (unofficial status and risks stated), CONTRIBUTING, CODE_OF_CONDUCT, and SECURITY drafts exist; `CHANGELOG.md` (created in M0) is updated.
-  5. Branch and pull-request workflow is in use; main stays buildable; repository kept private until legal advice on public release.
-- **Status**: Not started — awaits G1 validation.
+  4. License decision (ADR 0011) is accepted; LICENSE-MIT, LICENSE-APACHE, README (neutral public name, unofficial status and risks stated), CONTRIBUTING, CODE_OF_CONDUCT (real contact channel), and SECURITY (real reporting channel) exist; `CHANGELOG.md` is updated.
+  5. Branch and pull-request workflow is in use; main stays buildable; the public GitHub repository is opened once the criterion 4 files and the neutral public name (G0 D3) exist, after a full-history secret scan (ADR 0016).
+- **Status**: Not started — M1 plan awaiting maintainer validation (`STATE.md` session 8).
 
 ## M2 — Domain and fictitious provider
 
@@ -75,7 +75,7 @@
 
 ## M5 — Finish, accessibility, performance, release
 
-- **Objective**: meet the Definition of Done (AGENT.md §10.2) and prepare a release package and public repository.
+- **Objective**: meet the Definition of Done (AGENT.md §10.2) and prepare a release package.
 - **Requirements covered**: REQ-211, REQ-303 (final), REQ-602, REQ-603, REQ-605, REQ-702, REQ-703, REQ-704, REQ-705, REQ-801, REQ-802, REQ-803, REQ-804; NFR-002, NFR-003, NFR-004, NFR-006, NFR-007, NFR-011, NFR-012.
 - **Exit criteria**:
   1. All CI checks pass: format, Clippy, tests, documentation, license allowlist, vulnerability audit, secret scan.
@@ -84,6 +84,6 @@
   4. Every NFR-003 budget measured per protocol and within its envelope; results archived.
   5. No open severity 1 or 2 anomaly; other anomalies are tracked in issues.
   6. `SPEC.md`, `ROADMAP.md`, `STATE.md`, `CHANGELOG.md`, and ADRs are up to date; open-source files are complete; README states unofficial status, risks, and non-affiliation; neutral public name used; only real captures or recordings.
-  7. Packaging, signing, notarization, and update policy follow the G1 ADR; unsigned-build limits are stated; legal advice obtained or public release deferred.
+  7. Packaging, signing, notarization, and update policy follow ADR 0013; unsigned-build limits are stated; the repository is public under ADR 0016 and any binary release is decided under ADR 0013.
   8. End-of-milestone report exists; status is set to "Ready to close — to ratify", never "Closed".
 - **Status**: Not started.

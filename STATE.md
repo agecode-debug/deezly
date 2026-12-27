@@ -1,7 +1,7 @@
 # STATE.md — Deezly
 
-- Last updated: 2026-12-27 (session 7)
-- Current phase: Phase 1 — gate G1 (architecture). G0 was validated and closed on 2026-12-27 (decision D1). The G1 dossier is complete. On 2026-12-27 the maintainer approved G1-D3, G1-D4 and G1-D5 (ADRs 0014 and 0013 Accepted); G1-D1 and G1-D2 are still pending because the maintainer asked for the ADR summary and a license explanation first, and the stated public repository conflicts with the private-until-legal-advice rule (question open, see session 7). No product code has been written (AGENT.md §13).
+- Last updated: 2026-12-27 (session 8)
+- Current phase: Phase 2 — M1 (skeleton, CI and tooling). G0 and G1 were validated and closed on 2026-12-27 (G0 decision D1; G1 decisions G1-D1 and G1-D2). ADRs 0001–0016 are Accepted. Repository visibility: public without prior legal advice (ADR 0016); the opening conditions (open-source files, neutral public name D3, secret scan) are not met yet. The M1 plan is written in this file and awaits maintainer validation. No product code has been written (AGENT.md §13).
 - Session opening note (session 1): `STATE.md`, `SPEC.md`, and ADRs did not exist at session start; the folder contained only `AGENT.md`. The session opened Phase 0 (§12).
 
 ## Gate status
@@ -9,7 +9,54 @@
 | Gate | Status | Date | Reference |
 |---|---|---|---|
 | G0 — Scope and compliance | Closed by maintainer (decision D1) | 2026-12-27 | `docs/g0/report.md` §7 addendum |
-| G1 — Architecture | Dossier submitted; G1-D3, G1-D4, G1-D5 approved; G1-D1 and G1-D2 pending | 2026-12-27 | `docs/g1/report.md` §6 addendum (ADRs 0013 and 0014 Accepted; 0001–0012 and 0015 Proposed) |
+| G1 — Architecture | Closed by maintainer (decisions G1-D1 and G1-D2) | 2026-12-27 | `docs/g1/report.md` §7 addendum (ADRs 0001–0016 Accepted) |
+
+## M1 execution plan — awaiting maintainer validation (written 2026-12-27, session 8)
+
+- Status: **Awaiting maintainer validation** (AGENT.md §3.2). Not auto-validated: ADR 0016 changed M1 exit criterion 5 (public opening) and adds the neutral public name (G0 D3) and contact-channel inputs.
+- Objective: close the Phase 2 bootstrap — a buildable, checked, documented empty product skeleton that follows the accepted ADRs, with the open-source files in place and the repository opened publicly under ADR 0016.
+- Inputs required from the maintainer before the public-opening increment: (1) neutral public product name (G0 D3); (2) real contact/reporting channel for `CODE_OF_CONDUCT.md` and `SECURITY.md` (for example the GitHub account `agecode-debug` or an e-mail address); (3) validation of this plan.
+- Scope: toolchain pin, workspace skeleton, lints, licence and secret gates, open-source files, CI workflows, traceability table, bundle script; no product feature code beyond empty crates and binary; no Deezer request; no binary release.
+
+### Increments
+
+1. **Toolchain and workspace skeleton**
+   - Install Rust 1.101.0 with rustup on the reference machine; add `rust-toolchain.toml` (channel 1.101.0, profile minimal, components rustfmt + clippy, target aarch64-apple-darwin).
+   - Workspace `Cargo.toml`: edition 2024, resolver 3, rust-version 1.101, `license = "MIT OR Apache-2.0"`, workspace lints of ADR 0012; 10 empty crates per ADR 0002 (`deezly-domain`, `-provider-contract`, `-provider-fake`, `-provider-local`, `-provider-deezer`, `-audio`, `-store`, `-keychain`, `-app`, `-ui` with binary `deezly`), each with a doc comment, minimal module layout and the dependency rules of ADR 0002.
+   - `.cargo/config.toml` (`MACOSX_DEPLOYMENT_TARGET = "15.0"`), `rustfmt.toml`, `clippy.toml` (test allowances and documented allow list of ADR 0012).
+   - Evidence: initial `Cargo.lock` generated and committed; `cargo build --workspace --locked`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings` pass locally; `cargo metadata` shows the crate names.
+2. **Dependency, licence and secret gates**
+   - `deny.toml` (allowlist, advisories, bans, sources of ADR 0011), `.gitleaks.toml` (no allowlisted real-looking secret); `LICENSE-MIT`, `LICENSE-APACHE` (verbatim texts); `CHANGELOG.md` entry.
+   - Evidence: `cargo deny check` and `gitleaks git --redact` pass locally; no secret in history.
+3. **Open-source files**
+   - `README.md` (neutral public name once D3 is chosen, three-sentence description, honest status, prerequisites, development start, short architecture, links to SPEC/ADR/ROADMAP, compliance and non-affiliation notice, license section "MIT OR Apache-2.0, at your option"); `CONTRIBUTING.md` (setup, verification commands, branch and commit conventions, ADR process, DCO sign-off, PR expectations); `CODE_OF_CONDUCT.md` (Contributor Covenant with the real contact channel); `SECURITY.md` (supported versions, real reporting channel, no invented response delays).
+   - Evidence: files exist, internal links resolve, unofficial notice and risks stated (REQ-211).
+4. **Public opening (ADR 0016)**
+   - Preconditions: increments 1–3 done, neutral public name chosen, real contact channel received, full-history `gitleaks git` clean, plan validated.
+   - Create the public GitHub repository under `agecode-debug` (final repository name follows the neutral name), push `main` and the working branches, record the URL and visibility change in `STATE.md` and `README.md`.
+   - Until the name and contact channel are provided, this increment stays pending; no remote exists on 2026-12-27.
+5. **CI and branch workflow**
+   - `.github/workflows/ci.yml` (single job `ci` on `macos-26` arm64: checkout with full history, pinned toolchain, fmt, clippy, nextest, doctest, doc with `-D warnings`, cargo-deny, gitleaks; concurrency cancel-in-progress; `contents: read`); `.github/workflows/min-os.yml` (`workflow_dispatch` and tags `v*`, `macos-15` arm64); PR title check; action and cache versions verified at implementation time.
+   - Open the first pull request on the public repository, enable branch protection on `main` (required check `ci`, linear history, pull request required), verify the public CI run, measure the real `ci` duration.
+   - Evidence: CI green on the first PR; run duration and cost recorded (public repository: free standard runners).
+6. **Traceability and bundle**
+   - `docs/verification/traceability.md`: all 48 REQ and 12 NFR mapped to planned tests or manual checklists (AGENT.md §10.1), with current status "planned".
+   - `scripts/bundle.sh`, `packaging/entitlements.plist` (four entitlements of ADR 0013), Info.plist fields from ADR 0013; build the release binary of the empty app, assemble `Deezly.app` with the working name, ad-hoc sign with `--options runtime` and entitlements, run `codesign --verify --strict` and `codesign -d --entitlements :-`, archive the output; check `otool -l` minimum OS = 15.0 (ADR 0014). If ad-hoc signing with Hardened Runtime or sandbox fails on the CommandLineTools-only machine, record the failure and resolve it before M5 (ADR 0013).
+   - Evidence: script runs, verification outputs archived in `docs/verification/m1-bundle-check.md`.
+
+### Expected evidence and checks
+
+- All M1 exit criteria of `ROADMAP.md` demonstrated one by one; local build, fmt, clippy and doc clean; cargo-deny and gitleaks pass; public repository opened after the conditions of ADR 0016 (increment 4); CI green on the first pull request (increment 5); the traceability table covers 48 REQ and 12 NFR; codesign and otool outputs archived (increment 6).
+- Tests: no product logic yet; tests are the dependency-boundary skeleton checks and CI gates; no network access, no real credentials.
+
+### Risks and open points
+
+- Toolchain download and clean build time on a 3-core runner: measure on the first PR; adjust caching (verified action) if needed.
+- Ad-hoc signing with `--options runtime` and sandbox on a CommandLineTools-only machine: unverified until increment 6.
+- Neutral public name (D3) and contact channel: required before increment 4; no public opening before they exist.
+- Public exposure starts with the push (ADR 0016): accepted maintainer risk; if a complaint arrives, follow the ADR 0016 re-examination conditions.
+- Action and cache versions: verify at implementation time (ADR 0012).
+- No product feature code in M1; no Deezer live request; no binary release.
 
 ## Session log
 
@@ -112,4 +159,20 @@ Answers given in this session (summary):
 - ADRs 0001–0015 summarized one by one (toolchain; workspace; concurrency; interface; audio; provider contract; credentials; cache; storage; telemetry; license; tests and CI; packaging; platform floor; unofficial Deezer provider).
 - License explained: dual MIT OR Apache-2.0, at the user's option; permissive licenses allowing use, modification and redistribution with attribution and without warranty; Apache-2.0 adds an express patent licence; separate from the dependency license allowlist enforced by cargo-deny (ADR 0011).
 
-Next action: maintainer answers G1-D1 (validate the G1 dossier and move the remaining ADRs 0001–0012 and 0015 to Accepted) and G1-D2 (license approval), and chooses the repository visibility option (timing). After G1 validation, write the M1 execution plan in `STATE.md` (AGENT.md §3.2) and, once validated, execute M1: install Rust 1.101.0, create the 10-crate workspace skeleton with workspace lints, `.cargo/config.toml` (deployment target 15.0), CI workflow (`macos-26`), license files and open-source drafts (LICENSE-MIT, LICENSE-APACHE, README with unofficial notice, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY), `.gitleaks.toml`, `deny.toml`, traceability table (`docs/verification/traceability.md`), and `scripts/bundle.sh`. No product feature code before the M1 plan is validated.
+### 2026-12-27 — Session 8 — G1 closure, license approval and public repository decision
+
+Maintainer answers: G1-D1 validated as written; G1-D2 approved; question on legal advice ("quel avis juridique jai pas ca moi ?"); decision to make the repository public immediately without legal advice ("Non on fais public direct, comme spotifast ils ont pas de prblm eux").
+
+Done:
+
+- **G1-D1 validated as written** — G1 dossier validated; ADRs 0001–0012 and 0015 moved to Accepted (ADR 0011 under G1-D1 and G1-D2; 0013 and 0014 were already Accepted under G1-D4 and G1-D3). Gate **G1 closed** (`docs/g1/report.md` §7).
+- **G1-D2 approved** — MIT OR Apache-2.0 license and dependency allowlist (ADR 0011 accepted).
+- **Repository visibility decided: public immediately, without prior legal advice** — the maintainer has no legal advice and chose "public direct", citing Spotifast. New **ADR 0016** (`docs/adr/0016-public-repository-without-prior-legal-advice.md`) records the dated accepted-risk decision with options, weighted scoring, opening conditions and re-examination conditions; it supersedes the "private until legal advice" clauses in the G0 report, project letter, compliance (Q-C6 and §8), threat model, ROADMAP, SPEC §6 and ADRs 0011, 0012, 0013 and 0015 without editing their technical decisions.
+- **Legal advice explained** — a written opinion from a lawyer on the legal risk; not obtained and not required to proceed; it stays open as "not obtained" (`docs/compliance/deezer.md` §9).
+- **Spotifast precedent checked against the research note** — Spotifast is a public MIT Rust Spotify client relying on librespot; public unofficial Deezer players exist (deezerd, dzr, open_deez_nuts, DeezPortal, sonora); precedent only, not a legal guarantee. Deezer's 2021 DMCA notice targeted download tools.
+- **Opening conditions (ADR 0016)** — AGENT.md §8.4 open-source files (README, LICENSE-MIT, LICENSE-APACHE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY), neutral public name (G0 D3), full-history secret scan, remote under the maintainer's GitHub account (`gh` CLI authenticated as `agecode-debug`; no remote configured yet). The repository was not opened in this session because the files and the name do not exist yet; the opening is M1 increment 4.
+- **Documentation updated**: SPEC 0.2.1, ROADMAP 0.2.1 (G1 closed; M1 and M5 criteria updated; M1 plan awaiting validation), threat model, NFR budgets status, compliance §9, G0 report §8, project letter, G1 report §7, ADRs 0001–0016, CHANGELOG. No product code; no source files; no secret.
+- **M1 plan written** (section above): six increments (toolchain and workspace, gates, open-source files, public opening, CI, traceability and bundle); **awaiting maintainer validation**. Required from the maintainer: neutral public name (D3), real contact channel for CODE_OF_CONDUCT and SECURITY, validation of the plan. D4 unchanged (local library in M3; OpenSubsonic optional later; Audius deferred).
+- The public-repository decision changes M1 exit criterion 5 and adds the D3 name and contact inputs, so the plan is not auto-validated (AGENT.md §3.2).
+
+Next action: maintainer validates the M1 plan, provides the neutral public name (G0 D3) and a real contact channel for `CODE_OF_CONDUCT.md` and `SECURITY.md`. Then execute M1 increments 1–3, open the public GitHub repository (increment 4) once the open-source files and the name exist (ADR 0016), then increments 5–6.

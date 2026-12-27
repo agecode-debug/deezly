@@ -95,3 +95,5 @@ An explicit choice among Option 1, Option 2, and Option 3 (decision D0 in `docs/
   - `docs/compliance/deezer.md`: §3.1 accepted-risk classifications and §6 rules revised, dated.
   - `docs/g0/project-letter.md`, `docs/g0/decision.md` §8, `docs/g0/report.md`, `STATE.md`, `CHANGELOG.md` updated.
 - Remaining before execution: decisions D1–D5 in `docs/g0/report.md`, G0 validation, then Phase 1 (G1). No product code before G1 validation.
+
+Update (2026-12-27): the maintainer decided to make the repository public without prior legal advice; this supersedes the statement in §3 that legal advice is recommended before any public release and that the repository should stay private until then (ADR 0016; `docs/g0/report.md` §8).

@@ -1,6 +1,6 @@
 # ADR 0007 — Authentication and Credential Storage
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC REQ-205, REQ-601, REQ-604, REQ-208, NFR-005; AGENT.md §9; ADR 0002, ADR 0008, ADR 0009, ADR 0013, ADR 0015
 - Evidence: `docs/research/2026-12-27-prototypes.md`, `docs/research/2026-12-27-rust-dependencies.md`, `docs/compliance/deezer.md` §5, `docs/research/2026-12-27-deezer-unofficial-interface.md`

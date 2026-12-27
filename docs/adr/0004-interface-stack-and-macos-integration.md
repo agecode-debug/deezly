@@ -1,6 +1,6 @@
 # ADR 0004 — Interface Stack and macOS Integration
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC O1, O5, REQ-101, REQ-103, REQ-106, REQ-306, REQ-701–REQ-706; AGENT.md §7.D; ADR 0002, ADR 0014
 - Evidence: `docs/research/2026-12-27-ui-stack-and-macos-integration.md`, `docs/research/2026-12-27-rust-dependencies.md`, `docs/research/2026-12-27-prototypes.md`

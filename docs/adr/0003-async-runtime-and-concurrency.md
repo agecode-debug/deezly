@@ -1,6 +1,6 @@
 # ADR 0003 — Async Runtime and Concurrency Model
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D1, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC REQ-303, REQ-305, NFR-008; AGENT.md §7.B; ADR 0002, ADR 0004, ADR 0005
 - Evidence: `docs/research/2026-12-27-rust-dependencies.md` (tokio 1.55.0, reqwest 0.13.5, tokio-util 0.7.20, rtrb 0.4.1, async-trait 0.1.95); `docs/research/2026-12-27-audio-stack.md` (cpal 0.18.2)
