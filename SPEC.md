@@ -1,10 +1,10 @@
 # SPEC.md — Deezly
 
-- Version: 0.2.1 (G1 validated)
+- Version: 0.2.2 (G1 validated; M1 in progress)
 - Date: 2026-12-27
 - Status: Validated at G1 by maintainer decisions G1-D1 and G1-D2 on 2026-12-27 (SPEC 0.2; `docs/g1/report.md` §7). Version 0.1.1 (G0, revised, 2026-12-26) was validated by maintainer decision D1 on 2026-12-27.
-- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidated the capability matrix (§6), quantified the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and added the target architecture (§10). Version 0.2.1 records G1 validation and updates the repository-visibility constraint and the ADR statuses under ADR 0016; no requirement changed (48 REQ, 12 NFR).
-- Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0016 (`docs/adr/`), all Accepted; repository visibility: ADR 0016.
+- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidated the capability matrix (§6), quantified the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and added the target architecture (§10). Version 0.2.1 recorded G1 validation and updated the repository-visibility constraint and the ADR statuses under ADR 0016. Version 0.2.2 updates REQ-211 and the §6 constraint for the public product name Deezly (ADR 0017); no requirement was added or removed (48 REQ, 12 NFR).
+- Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0017 (`docs/adr/`), all Accepted; repository visibility: ADR 0016; public name: ADR 0017.
 
 ## 1. Purpose and scope
 
@@ -83,7 +83,7 @@ Verification methods: **U** = automated unit test; **P** = property test; **I** 
 - **REQ-208** — No secret is committed to the repository. The session cookie lives only in the Keychain (REQ-601). The stream decryption key is obtained at runtime from Deezer's web player (or supplied by the user), and is never hard-coded, persisted, or logged. CI runs a secret scan. *Verification: R (CI secret scan), U (redaction and no persistence).*
 - **REQ-209** — Deezer audio is decrypted and decoded in memory only; it is never written to disk; the application has no download or export feature. *Verification: U or I (storage-layer tests), R, M.*
 - **REQ-210** — Listen reports are sent to Deezer for played tracks, as the web player does. Playback requires a paid account and stays within the subscription entitlement (no ad skipping, no quality above entitlement); free accounts are refused for playback. *Verification: I (mock captures the listen report), U (entitlement checks), M.*
-- **REQ-211** — The application shows a prominent "unofficial, not affiliated with Deezer" notice (onboarding and about screen), uses a neutral public product name before public release, and uses no Deezer logo or trademark outside Deezer's guidelines. *Verification: M, R.*
+- **REQ-211** — The application shows a prominent "unofficial, not affiliated with Deezer" notice (onboarding and about screen), uses the public product name "Deezly" (ADR 0017; brand and trademark risk accepted by dated maintainer decision) without implying affiliation, and uses no Deezer logo or trademark outside Deezer's guidelines. *Verification: M, R.*
 
 ### 5.3 Playback
 
@@ -155,7 +155,7 @@ Consolidated at G1, status as of 2026-12-27 (revision 0.2). Legend: **Supported*
 | Offline audio cache on disk | n/a (files are local) | Deferred | Forbidden (product guardrail: never on disk; ADR 0008) |
 | Listen reporting | n/a | Deferred | Supported — required: one report per played track that qualifies, sent through the gateway (ADR 0015) |
 | Use constraints | None | Deferred | Personal, non-commercial use; unofficial client; paid accounts only; no download or export; no ad skipping; no quality above entitlement |
-| Other constraints | DRM files out of scope | Deferred (compliance note required before any capability is enabled) | Outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension, legal and takedown risk accepted by decision D0; endpoint breakage possible; neutral name and unofficial notice required; repository public without prior legal advice (ADR 0016, accepted risk); public binary release under ADR 0013 |
+| Other constraints | DRM files out of scope | Deferred (compliance note required before any capability is enabled) | Outside Deezer developer terms (and consumer terms in Deezer's reading); account suspension, legal and takedown risk accepted by decision D0; endpoint breakage possible; public name Deezly (ADR 0017, brand risk accepted) and unofficial notice required; repository public without prior legal advice (ADR 0016, accepted risk); public binary release under ADR 0013 |
 
 Sources for this matrix: `docs/compliance/deezer.md` (including §3.1, §6 and the G1 re-verification addendum §8), `docs/research/2026-12-26-deezer-api-status.md`, `docs/research/2026-12-26-native-clients-prior-art.md`, `docs/research/2026-12-26-legal-playback-sources.md`, `docs/research/2026-12-27-deezer-unofficial-interface.md`, `docs/research/2026-12-27-audio-stack.md` (§6 quality tiers), ADR 0006, ADR 0008, ADR 0015. Provider selection is recorded in `docs/g0/decision.md` §8 (trajectory E). OpenSubsonic/Subsonic is optional later per the G0 decision D4 default (decision pending; not scheduled in M3); Audius is deferred (D4 default); Jamendo is not part of this revision and stays documented in the research notes as an optional legal provider.
 
@@ -201,6 +201,7 @@ Budgets are targets verified by dated measurement; the protocol, reference machi
 ## 9. Traceability and change control
 
 - Requirements use stable identifiers `REQ-xxx`; non-functional constraints use `NFR-xxx`. Removed requirements are never renumbered.
+- Revision 0.2.2 (2026-12-27): REQ-211 and the §6 constraint updated for the public product name "Deezly" (ADR 0017, brand risk accepted). Requirements unchanged: 48 REQ, 12 NFR; no requirement removed or renumbered.
 - Revision 0.2 (2026-12-27): G1 revision. Capability matrix consolidated with Deferred/Unsupported statuses and G1 decisions (§6); NFR-003 budgets quantified and other NFRs made concrete (§7); target architecture added (§10); header updated. Requirements unchanged: 48 REQ, 12 NFR; no requirement removed or renumbered.
 - Revision 0.1.1 (2026-12-26): REQ-203, REQ-205, REQ-206 revised; REQ-207, REQ-208, REQ-209, REQ-210, REQ-211 added; REQ-502 revised; objectives, non-objectives, glossary, capability matrix, and compliance section updated after decision D0. No requirement removed or renumbered.
 - The test and verification mapping (AGENT.md §10.1) is completed from M1 in the milestone plan and checked at each milestone end.

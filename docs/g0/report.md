@@ -91,7 +91,7 @@ Maintainer decision of 2026-12-27: **D1 answered — validate G0 and trajectory 
 
 - **D5 executed** on 2026-12-27: `git init -b main`, local identity `Sacha <99119244+agecode-debug@users.noreply.github.com>`, branch `docs/phase-0-g0`, commit `1cdad1a` (`docs(g0): add phase 0 deliverables and gate report`, 17 files, `.gitignore` included); `main` and `docs/phase-0-g0` point to the same commit. The identity and commit hash were updated by the history rewrite recorded in `STATE.md` (session 6). No remote is configured; the repository stays local and private until legal advice (superseded by §8: public without prior legal advice, ADR 0016).
 - **D2** (paid Deezer account for the M3 manual check): still to be provided by the maintainer at M3; never committed or logged.
-- **D3** (neutral public name before any public announcement) and **D4** (secondary legal providers: local library in M3, OpenSubsonic optional later, Audius deferred): carried unchanged into G1 as open items; not re-decided.
+- **D3** (neutral public name before any public announcement) and **D4** (secondary legal providers: local library in M3, OpenSubsonic optional later, Audius deferred): carried unchanged into G1 as open items; not re-decided at G0 (D3 answered in §9: Deezly kept, ADR 0017).
 - Phase 1 (G1) opened on branch `docs/phase-1-g1`; its dossier is `docs/g1/report.md`. No product code was written.
 
 ## 8. Addendum — repository visibility (2026-12-27)
@@ -99,3 +99,8 @@ Maintainer decision of 2026-12-27: **D1 answered — validate G0 and trajectory 
 - On 2026-12-27 the maintainer answered the repository-visibility question raised in `docs/g1/report.md` §6: they have no legal advice and decided to make the repository public immediately, without prior legal advice (`STATE.md` session 8).
 - ADR 0016 (`docs/adr/0016-public-repository-without-prior-legal-advice.md`) records this dated accepted-risk decision and supersedes the "repository private until legal advice" mitigation in R1, the M5 "legal advice obtained or public release deferred" condition in R5, and the related statements in this report, the project letter, the compliance analysis (Q-C6, §8), the threat model, ROADMAP, SPEC §6 and ADRs 0011, 0012, 0013 and 0015. The risk itself is unchanged and remains accepted.
 - Opening conditions (AGENT.md §8.4 open-source files, neutral public name from D3, full-history secret scan) are in ADR 0016 and the M1 plan in `STATE.md`.
+
+## 9. Addendum — public product name (2026-12-27)
+
+- **D3 answered**: the maintainer chose to keep "Deezly" as the public product name ("Moi je préfer Deezly"), after being informed that the name is derived from "Deezer" and that this accepts a brand and trademark risk (Q-C3). ADR 0017 (`docs/adr/0017-public-product-name-deezly.md`) records the decision and its guardrails. The earlier plan of a neutral public name before any public announcement is superseded for the name only; the unofficial, non-affiliated notice and the avoidance of Deezer logos remain required.
+- **D4** (secondary legal providers) is still open (default: local library in M3, OpenSubsonic optional later, Audius deferred).

@@ -7,7 +7,7 @@
 ## 1. Summary (five lines)
 
 1. G0 was validated on 2026-12-27 (decision D1, `docs/g0/report.md` §7) and Phase 0 was committed to git (`1cdad1a`); this phase produced the architecture dossier only, with no product code.
-2. Sixteen ADRs (0001–0016, all **Accepted**, §6–§7) fix the toolchain (Rust 1.101.0), a 10-crate workspace, a Tokio runtime with a single supervisor actor, an egui/eframe 0.38.1 interface with narrow macOS integration crates, Symphonia + cpal + rubato + rtrb audio, a capability-based provider contract, Keychain-only ARL storage, a bounded metadata cache with no audio or images on disk, SQLite storage, no telemetry, the MIT OR Apache-2.0 license, GitHub Actions on `macos-26`, an ad-hoc signed sandboxed bundle without updater, macOS 15+ arm64, the unofficial Deezer provider under guardrails, and the public repository without prior legal advice (ADR 0016).
+2. Seventeen ADRs (0001–0017, all **Accepted**, §6–§8) fix the toolchain (Rust 1.101.0), a 10-crate workspace, a Tokio runtime with a single supervisor actor, an egui/eframe 0.38.1 interface with narrow macOS integration crates, Symphonia + cpal + rubato + rtrb audio, a capability-based provider contract, Keychain-only ARL storage, a bounded metadata cache with no audio or images on disk, SQLite storage, no telemetry, the MIT OR Apache-2.0 license, GitHub Actions on `macos-26`, an ad-hoc signed sandboxed bundle without updater, macOS 15+ arm64, the unofficial Deezer provider under guardrails, the public repository without prior legal advice (ADR 0016), and the public name Deezly (ADR 0017).
 3. Non-functional budgets are quantified (NFB-01 to NFB-13) with a reproducible protocol in `docs/verification/nfr-budgets.md`; no product budget is measured yet, and the only measured baseline is the UI spike release binary at 14,883,344 bytes (14.2 MiB).
 4. Two isolated spikes compile and pass on the reference machine: `ui-smoke` (eframe 0.38.1) builds a release arm64 binary; `stack-smoke` passes 10/10 checks (Keychain round-trip, cpal silent stream, SQLite `user_version`, Symphonia WAV decode, MD5, synthetic Blowfish-CBC, Tokio/reqwest/async-trait/rtrb/zeroize). No request was sent to Deezer.
 5. `SPEC.md` 0.2 (48 REQ, 12 NFR, consolidated capability matrix, target architecture), the threat model, `ROADMAP.md` 0.2, and the G0 and compliance addenda are ready; the maintainer is asked to validate G1 and accept ADRs 0001–0015 (answers received: §6).
@@ -28,7 +28,7 @@ Carried unchanged from G0 and not re-opened here: D3 (neutral public name before
 
 | Deliverable (AGENT.md §13) | Path | Status |
 |---|---|---|
-| 1. ADRs 0001–0016, all Accepted (§6–§7) | `docs/adr/0001-…` to `0016-public-repository-without-prior-legal-advice.md` | Written 2026-12-27; each has context, questions, ≥ 2 credible options plus a minimal option, weighted criteria defined before scoring, scoring, decision, consequences, re-examination conditions, sources |
+| 1. ADRs 0001–0017, all Accepted (§6–§8) | `docs/adr/0001-…` to `0017-public-product-name-deezly.md` | Written 2026-12-27; each has context, questions, ≥ 2 credible options plus a minimal option, weighted criteria defined before scoring, scoring, decision, consequences, re-examination conditions, sources |
 | 2. NFR budgets and measurement protocol | `docs/verification/nfr-budgets.md` | Written 2026-12-27: 13 budgets, reference machine, tools, `DEEZLY_MEASURE=1`, protocols P1–P8, record template, status |
 | 3. SPEC 0.2 | `SPEC.md` | Written 2026-12-27: consolidated matrix (§6), quantified NFRs (§7), target architecture one page (§10); 48 REQ, 12 NFR unchanged |
 | 4. Threat model | `docs/security/threat-model.md` | Written 2026-12-27: assets, adversaries, surfaces, 22 threats, residual risks, verification map |
@@ -57,7 +57,7 @@ Carried unchanged from G0 and not re-opened here: D3 (neutral public name before
 - **R7 — Distribution limits of ad-hoc signing**: other Macs block ad-hoc builds through Gatekeeper; no notarization and no auto-update in v1; stated in release notes; a Developer ID membership ($99/year) and a new ADR are needed for signed releases.
 - **R8 — Branding**: "Deezly" is derived from "Deezer"; neutral public name required before any public announcement (G0 D3, still pending); bundle identifier `app.deezly.music` stays stable across a rename.
 - **R9 — Dependencies**: MPL-2.0 (Symphonia) allowed for unmodified crates; three native-integration crates and audio crates to watch via cargo-deny advisories; transitive tree (399 packages with UI stack in the spike) reviewed at M1.
-- **Open questions**: D3 neutral public product name (needed before the public opening); D4 secondary providers (local library in M3; OpenSubsonic optional later; Audius deferred); choice of the third-party notice tool and the cache action at M1/M5. Answered on 2026-12-27 (§6–§7): G1-D1 to G1-D5; repository visibility (public without prior legal advice, ADR 0016); no Apple Developer Program membership; no 120 Hz display and no macOS 15 machine.
+- **Open questions**: D3 answered in `STATE.md` session 9: public product name Deezly kept (ADR 0017, brand risk accepted); D4 secondary providers (local library in M3; OpenSubsonic optional later; Audius deferred); choice of the third-party notice tool and the cache action at M1/M5. Answered on 2026-12-27 (§6–§7): G1-D1 to G1-D5; repository visibility (public without prior legal advice, ADR 0016); no Apple Developer Program membership; no 120 Hz display and no macOS 15 machine.
 
 ## 5. Next action
 
@@ -84,3 +84,7 @@ On 2026-12-27 the maintainer answered the remaining questions:
 - **Legal advice (Q-C6)** — explained to the maintainer as a written opinion from a lawyer; not obtained; stays open as "not obtained" in `docs/compliance/deezer.md` §9.
 - **Spotifast precedent** — the prior-art note (`docs/research/2026-12-26-native-clients-prior-art.md`) shows Spotifast is a public MIT-licensed Rust Spotify client that relies on librespot, and public unofficial Deezer players also exist; this is precedent, not a legal guarantee.
 - **Next step** — the M1 plan is written in `STATE.md` (session 8) and awaits maintainer validation. The repository opening happens in M1 after the §8.4 files and the neutral name exist.
+
+## 8. Addendum — public product name (2026-12-27, session 9)
+
+- **D3 answered**: the maintainer keeps "Deezly" as the public product name (ADR 0017); brand and trademark risk accepted; unofficial, non-affiliated notice and no Deezer logo unchanged. The M1 plan was validated the same day (`STATE.md` session 9); M1 execution is in progress.
