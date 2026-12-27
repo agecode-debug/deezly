@@ -122,7 +122,7 @@ Decision D0 (2026-12-26, `docs/g0/goal-clarification.md` §8): the maintainer am
 4. Private interface calls are limited to the minimal surface of REQ-207; catalogue uses the public API where it works; rate limiting is active; listen reports are sent for played tracks.
 5. Paid accounts only; playback is limited to the subscription entitlement; no ad skipping; no quality above entitlement.
 6. Unsupported or unattempted capabilities are declared unsupported; the interface stays coherent without them.
-7. Branding: no Deezer logo or trademark outside Deezer's guidelines; neutral public name; prominent "unofficial, not affiliated with Deezer" notice.
+7. Branding: no Deezer logo or trademark outside Deezer's guidelines; public name Deezly (ADR 0017; brand and trademark risk accepted; see §10); prominent "unofficial, not affiliated with Deezer" notice.
 8. Any other provider follows the original rule: only capabilities authorised in writing; no private endpoint, key extraction, reverse engineering, DRM or quota circumvention.
 9. This analysis is re-verified at G1 and whenever Deezer changes its terms or interface. The latest Terms are binding from publication (S1).
 
@@ -154,10 +154,11 @@ Re-checked on 2026-12-27 before submitting the G1 dossier, to confirm that the c
 ## 9. Addendum — repository visibility decision (2026-12-27)
 
 - Q-C6 remains **not obtained**: on 2026-12-27 the maintainer stated that they have no legal advice and decided to make the repository public immediately (ADR 0016).
-- ADR 0016 records the dated accepted-risk decision. The §8 statement that legal review is required before any public release is superseded for repository visibility: the repository may be public without legal review, under the opening conditions of ADR 0016 (AGENT.md §8.4 open-source files, neutral public name, full-history secret scan).
+- ADR 0016 records the dated accepted-risk decision. The §8 statement that legal review is required before any public release is superseded for repository visibility: the repository may be public without legal review, under the opening conditions of ADR 0016 (AGENT.md §8.4 open-source files, neutral public name, full-history secret scan; the public-name condition is superseded by §10 and ADR 0017).
 - No classification changed: the undocumented web-player capabilities remain **Forbidden by Deezer terms — accepted risk by dated maintainer decision D0** (§3.1); rules 1–9 of §6 apply unchanged. Public binary release remains governed by ADR 0013.
 
 ## 10. Addendum — public product name (2026-12-27)
 
 - Q-C3 is answered by maintainer decision: "Deezly" is the public product name (ADR 0017). The maintainer was informed of the brand and trademark risk and accepted it; no trademark search or legal advice was done.
+- This addendum supersedes the "neutral public name" wording of §6 rule 7 and §9 for the product name.
 - Guardrails unchanged: prominent unofficial, non-affiliated notice; no Deezer logo, icon or font; no implied affiliation. The bundle identifier stays `app.deezly.music`. Q-C3 stays documented as an accepted brand risk.
