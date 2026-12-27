@@ -1,8 +1,8 @@
 # ROADMAP.md — Deezly
 
-- Version: 0.2.1 (G1 closed)
+- Version: 0.2.2 (M1 in progress)
 - Date: 2026-12-27
-- Status: G0 and G1 closed by maintainer decisions on 2026-12-27 (G1-D1 and G1-D2 validated the G1 dossier; ADRs 0001–0016 Accepted). Repository visibility: public without prior legal advice (ADR 0016; opening conditions in M1). M1 plan awaiting maintainer validation (`STATE.md` session 8). Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier.
+- Status: G0 and G1 closed on 2026-12-27 (G1-D1 and G1-D2; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016). Public product name: Deezly (ADR 0017, brand risk accepted). The M1 plan was validated by the maintainer on 2026-12-27 (`STATE.md` session 9); M1 is in progress. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
@@ -10,7 +10,7 @@
 | Gate | Status | Date | Reference |
 |---|---|---|---|
 | G0 — Scope and compliance | Closed by maintainer (decision D1) | 2026-12-27 | `docs/g0/report.md` §7 addendum |
-| G1 — Architecture | Closed by maintainer (decisions G1-D1 and G1-D2) | 2026-12-27 | `docs/g1/report.md` §7 addendum (ADRs 0001–0016 Accepted) |
+| G1 — Architecture | Closed by maintainer (decisions G1-D1 and G1-D2) | 2026-12-27 | `docs/g1/report.md` §7–§8 addenda (ADRs 0001–0017 Accepted) |
 
 ## M0 — Framing (Phase 0, gate G0)
 
@@ -26,15 +26,15 @@
 ## M1 — Skeleton, CI and tooling
 
 - **Objective**: validated architecture and a buildable, checked, documented empty product skeleton.
-- **Prerequisite**: G1 validated on 2026-12-27 (decisions G1-D1 and G1-D2; ADRs 0001–0016 Accepted); M1 plan written in `STATE.md` (session 8) and awaiting maintainer validation.
+- **Prerequisite**: G1 validated on 2026-12-27 (decisions G1-D1 and G1-D2; ADRs 0001–0017 Accepted); M1 plan written in `STATE.md` (session 8) and validated by the maintainer on 2026-12-27 (session 9).
 - **Requirements covered**: REQ-101 (skeleton part), REQ-801, REQ-802; NFR-001, NFR-009, NFR-010.
 - **Exit criteria**:
   1. All G1 ADRs are accepted by the maintainer; `SPEC.md` 0.2.1 (validated at G1), `docs/security/threat-model.md`, and the budgets protocol in `docs/verification/` are validated.
   2. The workspace builds on macOS arm64 with the pinned toolchain.
   3. CI runs on macOS arm64 and passes: format, Clippy with warnings denied, tests, documentation build, dependency license allowlist, vulnerability audit, secret scan.
-  4. License decision (ADR 0011) is accepted; LICENSE-MIT, LICENSE-APACHE, README (neutral public name, unofficial status and risks stated), CONTRIBUTING, CODE_OF_CONDUCT (real contact channel), and SECURITY (real reporting channel) exist; `CHANGELOG.md` is updated.
-  5. Branch and pull-request workflow is in use; main stays buildable; the public GitHub repository is opened once the criterion 4 files and the neutral public name (G0 D3) exist, after a full-history secret scan (ADR 0016).
-- **Status**: Not started — M1 plan awaiting maintainer validation (`STATE.md` session 8).
+  4. License decision (ADR 0011) is accepted; LICENSE-MIT, LICENSE-APACHE, README (public name Deezly per ADR 0017, unofficial status and risks stated), CONTRIBUTING, CODE_OF_CONDUCT (real contact channel), and SECURITY (real reporting channel) exist; `CHANGELOG.md` is updated.
+  5. Branch and pull-request workflow is in use; main stays buildable; the public GitHub repository is opened once the criterion 4 files and the public name Deezly (ADR 0017) exist, after a full-history secret scan (ADR 0016).
+- **Status**: In progress — plan validated 2026-12-27 (`STATE.md` session 9).
 
 ## M2 — Domain and fictitious provider
 
