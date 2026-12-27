@@ -1,7 +1,7 @@
 # STATE.md — Deezly
 
-- Last updated: 2026-12-27 (session 6)
-- Current phase: Phase 1 — gate G1 (architecture). G0 was validated and closed on 2026-12-27 (decision D1). The G1 dossier is complete and submitted for maintainer validation. No product code has been written (AGENT.md §13).
+- Last updated: 2026-12-27 (session 7)
+- Current phase: Phase 1 — gate G1 (architecture). G0 was validated and closed on 2026-12-27 (decision D1). The G1 dossier is complete. On 2026-12-27 the maintainer approved G1-D3, G1-D4 and G1-D5 (ADRs 0014 and 0013 Accepted); G1-D1 and G1-D2 are still pending because the maintainer asked for the ADR summary and a license explanation first, and the stated public repository conflicts with the private-until-legal-advice rule (question open, see session 7). No product code has been written (AGENT.md §13).
 - Session opening note (session 1): `STATE.md`, `SPEC.md`, and ADRs did not exist at session start; the folder contained only `AGENT.md`. The session opened Phase 0 (§12).
 
 ## Gate status
@@ -9,7 +9,7 @@
 | Gate | Status | Date | Reference |
 |---|---|---|---|
 | G0 — Scope and compliance | Closed by maintainer (decision D1) | 2026-12-27 | `docs/g0/report.md` §7 addendum |
-| G1 — Architecture | Dossier submitted for maintainer validation | 2026-12-27 | `docs/g1/report.md` (ADRs 0001–0015 Proposed) |
+| G1 — Architecture | Dossier submitted; G1-D3, G1-D4, G1-D5 approved; G1-D1 and G1-D2 pending | 2026-12-27 | `docs/g1/report.md` §6 addendum (ADRs 0013 and 0014 Accepted; 0001–0012 and 0015 Proposed) |
 
 ## Session log
 
@@ -92,4 +92,24 @@ Done:
 - Updated commit references in `STATE.md`, `CHANGELOG.md`, `docs/g0/report.md`, and `docs/g1/report.md`.
 - The uncommitted `README.md` draft is not in the tree; README remains an M1 deliverable (ROADMAP M1 criterion 4).
 
-Next action: maintainer answers G1-D1 to G1-D5. After G1 validation, write the M1 execution plan in `STATE.md` (AGENT.md §3.2) and, once validated, execute M1: install Rust 1.101.0, create the 10-crate workspace skeleton with workspace lints, `.cargo/config.toml` (deployment target 15.0), CI workflow (`macos-26`), license files and open-source drafts (LICENSE-MIT, LICENSE-APACHE, README with unofficial notice, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY), `.gitleaks.toml`, `deny.toml`, traceability table (`docs/verification/traceability.md`), and `scripts/bundle.sh`. No product feature code before the M1 plan is validated.
+### 2026-12-27 — Session 7 — Partial G1 answers, license explanation and repository visibility conflict
+
+Maintainer request: summarize ADRs 0001–0015 and explain what the license corresponds to; answers to G1-D3, G1-D4 and G1-D5; answers to the follow-up questions.
+
+Recorded decisions and answers:
+
+- **G1-D3 approved** — macOS 15.0 minimum, arm64 only. ADR 0014 moved from Proposed to Accepted (maintainer decision G1-D3, 2026-12-27).
+- **G1-D4 approved** — sandboxed `.app` bundle with four entitlements, ad-hoc signature, no notarization and no updater in v1. ADR 0013 moved from Proposed to Accepted (maintainer decision G1-D4, 2026-12-27).
+- **G1-D5 approved** — the maintainer will provide their own paid Deezer account for the M3 dated live check only, never committed or logged.
+- **No Apple Developer Program membership** — no Developer ID signing, notarization or Sparkle in v1; the ad-hoc limits of ADR 0013 and G1 report R7 apply. Developer ID stays future work if a membership is obtained (ADR 0013 re-examination condition).
+- **No 120 Hz display and no macOS 15 machine** — NFB-09 (120 Hz) stays not measurable; the macOS 15 floor is checked by the deployment target, link inspection and the `macos-15` CI job, not by launching the GUI on macOS 15 (ADR 0014).
+- **Repository visibility — conflict raised, not applied** — the maintainer stated twice that the repository will be public ("le dépôt sera public", "Ça sera dépôt public"). This is consistent with AGENT.md §1 ("Le dépôt est public et sert de vitrine d'ingénierie") but conflicts with the dated condition "repository private until legal advice on the unofficial Deezer provider" (G0 report R1 and R5, Q-C6 in `docs/compliance/deezer.md`, ROADMAP M1 criterion 5 and M5 criterion 7, ADR 0012 cost note, ADR 0013 context, ADR 0015 legal and publication section). No rule was changed. Question asked with three options: (a) public after legal advice, as planned (recommended); (b) public now, with the legal and takedown risk accepted in writing and the visibility rules replaced by a new ADR or a dated SPEC.md update (AGENT.md R7; ADR 0013 is Accepted and is not edited) — requires the neutral public name from G0 D3 and the open-source files before public access; CI becomes free on a public repository, so ADR 0012's cost note is revisited; (c) public core repository with the Deezer provider kept out of it (new ADR).
+- **G1-D1 and G1-D2 still pending** — the maintainer asked for the summary of ADRs 0001–0015 and a plain-language explanation of the license (MIT OR Apache-2.0, ADR 0011) before approving. ADRs 0001–0012 and 0015 remain Proposed; the G1 gate is not validated; no product code and no M1 work before G1-D1.
+- **G0 D3 and D4** — unchanged and still open: D3 neutral public name before any public announcement; D4 secondary providers. The answers "3" and "4" were read as the public-repository statement, not as answers to D3/D4.
+
+Answers given in this session (summary):
+
+- ADRs 0001–0015 summarized one by one (toolchain; workspace; concurrency; interface; audio; provider contract; credentials; cache; storage; telemetry; license; tests and CI; packaging; platform floor; unofficial Deezer provider).
+- License explained: dual MIT OR Apache-2.0, at the user's option; permissive licenses allowing use, modification and redistribution with attribution and without warranty; Apache-2.0 adds an express patent licence; separate from the dependency license allowlist enforced by cargo-deny (ADR 0011).
+
+Next action: maintainer answers G1-D1 (validate the G1 dossier and move the remaining ADRs 0001–0012 and 0015 to Accepted) and G1-D2 (license approval), and chooses the repository visibility option (timing). After G1 validation, write the M1 execution plan in `STATE.md` (AGENT.md §3.2) and, once validated, execute M1: install Rust 1.101.0, create the 10-crate workspace skeleton with workspace lints, `.cargo/config.toml` (deployment target 15.0), CI workflow (`macos-26`), license files and open-source drafts (LICENSE-MIT, LICENSE-APACHE, README with unofficial notice, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY), `.gitleaks.toml`, `deny.toml`, traceability table (`docs/verification/traceability.md`), and `scripts/bundle.sh`. No product feature code before the M1 plan is validated.

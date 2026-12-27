@@ -4,7 +4,7 @@
 - Date: 2026-12-27
 - Status: Submitted for G1 validation (AGENT.md §3.2, §13). Version 0.1.1 (G0, revised, 2026-12-26) was validated by maintainer decision D1 on 2026-12-27.
 - Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidates the capability matrix (§6), quantifies the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and adds the target architecture (§10). No requirement was removed or renumbered (48 REQ, 12 NFR).
-- Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0015 (`docs/adr/`), status Proposed.
+- Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0015 (`docs/adr/`); ADR 0013 and ADR 0014 are Accepted, the others are Proposed (`docs/g1/report.md` §6).
 
 ## 1. Purpose and scope
 

@@ -1,6 +1,6 @@
 # ADR 0013 — Packaging, Signing, Notarization and Updates
 
-- Status: Proposed (gate G1, 2026-12-27)
+- Status: Accepted (gate G1, 2026-12-27; maintainer decision G1-D4, 2026-12-27)
 - Date: 2026-12-27
 - Related: SPEC REQ-205, REQ-306, REQ-603, REQ-605, REQ-701, REQ-706, NFR-012; AGENT.md §7.E, §8.3; ADR 0007, ADR 0009, ADR 0011, ADR 0014, ADR 0015
 - Evidence: `docs/research/2026-12-27-platform-distribution-ci.md` §2, §4, §6, `docs/research/2026-12-27-ui-stack-and-macos-integration.md`
