@@ -1,0 +1,28 @@
+name: Minimum OS
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  min-os:
+    name: min-os
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show
+
+      - name: Install nextest
+        run: brew install cargo-nextest
+
+      - name: Tests on macOS 15
+        run: cargo nextest run --workspace --all-features --locked --profile ci --no-tests=pass
