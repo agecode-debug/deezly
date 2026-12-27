@@ -1,7 +1,7 @@
 # STATE.md — Deezly
 
-- Last updated: 2026-12-27 (session 8)
-- Current phase: Phase 2 — M1 (skeleton, CI and tooling). G0 and G1 were validated and closed on 2026-12-27 (G0 decision D1; G1 decisions G1-D1 and G1-D2). ADRs 0001–0016 are Accepted. Repository visibility: public without prior legal advice (ADR 0016); the opening conditions (open-source files, neutral public name D3, secret scan) are not met yet. The M1 plan is written in this file and awaits maintainer validation. No product code has been written (AGENT.md §13).
+- Last updated: 2026-12-27 (session 9)
+- Current phase: Phase 2 — M1 (skeleton, CI and tooling), in progress. G0 and G1 are closed (2026-12-27); ADRs 0001–0017 are Accepted. The M1 plan was validated on 2026-12-27 (`M1 validé`). Public product name: Deezly (ADR 0017, brand risk accepted); repository visibility: public without prior legal advice (ADR 0016); contact channel default: GitHub account `agecode-debug` (see session 9). No product feature code has been written (AGENT.md §13); M1 provides the empty workspace skeleton, open-source files, CI and bundle script.
 - Session opening note (session 1): `STATE.md`, `SPEC.md`, and ADRs did not exist at session start; the folder contained only `AGENT.md`. The session opened Phase 0 (§12).
 
 ## Gate status
@@ -11,11 +11,11 @@
 | G0 — Scope and compliance | Closed by maintainer (decision D1) | 2026-12-27 | `docs/g0/report.md` §7 addendum |
 | G1 — Architecture | Closed by maintainer (decisions G1-D1 and G1-D2) | 2026-12-27 | `docs/g1/report.md` §7 addendum (ADRs 0001–0016 Accepted) |
 
-## M1 execution plan — awaiting maintainer validation (written 2026-12-27, session 8)
+## M1 execution plan — validated by the maintainer on 2026-12-27 (written 2026-12-27, session 8)
 
-- Status: **Awaiting maintainer validation** (AGENT.md §3.2). Not auto-validated: ADR 0016 changed M1 exit criterion 5 (public opening) and adds the neutral public name (G0 D3) and contact-channel inputs.
+- Status: **Validated by the maintainer on 2026-12-27** (`M1 validé`; `STATE.md` session 9); execution in progress.
 - Objective: close the Phase 2 bootstrap — a buildable, checked, documented empty product skeleton that follows the accepted ADRs, with the open-source files in place and the repository opened publicly under ADR 0016.
-- Inputs required from the maintainer before the public-opening increment: (1) neutral public product name (G0 D3); (2) real contact/reporting channel for `CODE_OF_CONDUCT.md` and `SECURITY.md` (for example the GitHub account `agecode-debug` or an e-mail address); (3) validation of this plan.
+- Inputs required from the maintainer before the public-opening increment: (1) public product name: answered — "Deezly" kept (ADR 0017); (2) contact/reporting channel: default GitHub account `agecode-debug` and GitHub private vulnerability reporting (recommended in session 9; the maintainer may replace it with an e-mail address); (3) validation: received.
 - Scope: toolchain pin, workspace skeleton, lints, licence and secret gates, open-source files, CI workflows, traceability table, bundle script; no product feature code beyond empty crates and binary; no Deezer request; no binary release.
 
 ### Increments
@@ -32,9 +32,8 @@
    - `README.md` (neutral public name once D3 is chosen, three-sentence description, honest status, prerequisites, development start, short architecture, links to SPEC/ADR/ROADMAP, compliance and non-affiliation notice, license section "MIT OR Apache-2.0, at your option"); `CONTRIBUTING.md` (setup, verification commands, branch and commit conventions, ADR process, DCO sign-off, PR expectations); `CODE_OF_CONDUCT.md` (Contributor Covenant with the real contact channel); `SECURITY.md` (supported versions, real reporting channel, no invented response delays).
    - Evidence: files exist, internal links resolve, unofficial notice and risks stated (REQ-211).
 4. **Public opening (ADR 0016)**
-   - Preconditions: increments 1–3 done, neutral public name chosen, real contact channel received, full-history `gitleaks git` clean, plan validated.
-   - Create the public GitHub repository under `agecode-debug` (final repository name follows the neutral name), push `main` and the working branches, record the URL and visibility change in `STATE.md` and `README.md`.
-   - Until the name and contact channel are provided, this increment stays pending; no remote exists on 2026-12-27.
+   - Preconditions: increments 1–3 done; public name Deezly (ADR 0017); contact channel GitHub account `agecode-debug` by default (session 9); full-history `gitleaks git` clean; plan validated.
+   - Create the public GitHub repository `agecode-debug/deezly`, push `main` and the M1 branch for a pull request, record the URL and visibility change in `STATE.md` and `README.md`.
 5. **CI and branch workflow**
    - `.github/workflows/ci.yml` (single job `ci` on `macos-26` arm64: checkout with full history, pinned toolchain, fmt, clippy, nextest, doctest, doc with `-D warnings`, cargo-deny, gitleaks; concurrency cancel-in-progress; `contents: read`); `.github/workflows/min-os.yml` (`workflow_dispatch` and tags `v*`, `macos-15` arm64); PR title check; action and cache versions verified at implementation time.
    - Open the first pull request on the public repository, enable branch protection on `main` (required check `ci`, linear history, pull request required), verify the public CI run, measure the real `ci` duration.
@@ -53,7 +52,7 @@
 
 - Toolchain download and clean build time on a 3-core runner: measure on the first PR; adjust caching (verified action) if needed.
 - Ad-hoc signing with `--options runtime` and sandbox on a CommandLineTools-only machine: unverified until increment 6.
-- Neutral public name (D3) and contact channel: required before increment 4; no public opening before they exist.
+- Public name (D3): settled — Deezly (ADR 0017). Contact channel: GitHub account `agecode-debug` by default; replace with an e-mail address if the maintainer prefers.
 - Public exposure starts with the push (ADR 0016): accepted maintainer risk; if a complaint arrives, follow the ADR 0016 re-examination conditions.
 - Action and cache versions: verify at implementation time (ADR 0012).
 - No product feature code in M1; no Deezer live request; no binary release.
@@ -175,4 +174,17 @@ Done:
 - **M1 plan written** (section above): six increments (toolchain and workspace, gates, open-source files, public opening, CI, traceability and bundle); **awaiting maintainer validation**. Required from the maintainer: neutral public name (D3), real contact channel for CODE_OF_CONDUCT and SECURITY, validation of the plan. D4 unchanged (local library in M3; OpenSubsonic optional later; Audius deferred).
 - The public-repository decision changes M1 exit criterion 5 and adds the D3 name and contact inputs, so the plan is not auto-validated (AGENT.md §3.2).
 
-Next action: maintainer validates the M1 plan, provides the neutral public name (G0 D3) and a real contact channel for `CODE_OF_CONDUCT.md` and `SECURITY.md`. Then execute M1 increments 1–3, open the public GitHub repository (increment 4) once the open-source files and the name exist (ADR 0016), then increments 5–6.
+### 2026-12-27 — Session 9 — M1 validated, public name Deezly, M1 execution
+
+Maintainer answers: "M1 validé"; "Moi je préfer Deezly"; question on the contact channel ("Comment ca ? tu conseilel quoi ?").
+
+Done:
+
+- **D3 answered: public name "Deezly"** — new ADR 0017 records the dated maintainer decision and the accepted brand/trademark risk (Q-C3); it supersedes the neutral-name condition of ADR 0016 and the neutral-name wording of REQ-211. SPEC 0.2.2, compliance §10, G0 report §9 and G1 report §8 updated. Guardrails unchanged: prominent unofficial notice, no Deezer logo/icon/font, bundle id `app.deezly.music`.
+- **M1 plan validated** on 2026-12-27 ("M1 validé"); execution started on branch `chore/m1-skeleton`; `main` was fast-forwarded to the G1 closure commit `dfb1a5e` before branching.
+- **Contact channel recommended and defaulted**: `CODE_OF_CONDUCT.md` points to the maintainer's GitHub account `@agecode-debug`; `SECURITY.md` uses GitHub private vulnerability reporting (no e-mail address exposed; a dedicated e-mail alias is the alternative if the maintainer prefers). Replacement with an e-mail address is a one-line change.
+- **M1 execution**: Rust 1.101.0 installed; 10-crate workspace skeleton with pinned toolchain, workspace lints (ADR 0012), `.cargo/config.toml` deployment target 15.0, `.config/nextest.toml`; open-source files (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, LICENSE-MIT, LICENSE-APACHE); `deny.toml`, `.gitleaks.toml`; CI workflows (`ci.yml` on `macos-26`, `min-os.yml` on `macos-15`, `pr-title.yml`); `packaging/Info.plist`, `packaging/entitlements.plist`, `scripts/bundle.sh`; traceability table; verification record `docs/verification/m1-bundle-check.md`. No product feature code; no Deezer request; no secret.
+- **Local verification**: build with Rust 1.101.0, fmt, Clippy `-D warnings`, nextest (0 tests, `--no-tests=pass`), doctests, `cargo doc -D warnings`, `cargo deny --locked check`, `gitleaks git` all pass; `scripts/bundle.sh` produces `dist/Deezly.app`, ad-hoc signed with Hardened Runtime and the four entitlements; `otool -l` shows minos 15.0. Details in `docs/verification/m1-bundle-check.md`.
+- **Public opening and CI**: pending — record the repository URL, the first pull request, the CI run and branch protection here after the push.
+
+Next action: commit the M1 work, create the public GitHub repository `agecode-debug/deezly`, push `main` and the M1 branch, verify CI on the pull request, protect `main`, then record the results and set M1 to "Ready to close — to ratify".
