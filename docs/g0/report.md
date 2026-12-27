@@ -1,8 +1,8 @@
 # G0 Gate Report — Phase 0 (revised)
 
-- Date: 2026-12-26 (first issue; revised the same day after decision D0)
+- Date: 2026-12-26 (first issue; revised the same day after decision D0); addendum §7 added 2026-12-27
 - Phase: Phase 0 — gate G0 (scope and compliance), AGENT.md §12
-- Status: Revised deliverables submitted for maintainer validation. No product code was written. Phase 1 starts after G0 validation.
+- Status: Closed — validated by maintainer decision D1 on 2026-12-27 (§7 addendum). No product code was written for G0. Phase 1 started after G0 validation.
 
 ## 1. Summary (five lines)
 

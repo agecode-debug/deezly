@@ -35,9 +35,9 @@
 
 ## 3. Spike `spikes/stack-smoke` — core crates
 
-- Manifest: `symphonia = "=0.6.1"` (features `aac`, `alac`, `flac`, `isomp4`, `mp3`, `ogg`, `pcm`, `vorbis`, `wav`), `cpal = "=0.18.2"`, `rubato` not exercised here, `rtrb = "=0.4.1"`, `rusqlite = "=0.44.0"` (`bundled`), `security-framework = "=3.7.0"`, `reqwest = "=0.13.5"` (`native-tls`, `json`, `stream`, `http2`, `charset`), `tokio = "=1.55.0"`, `tokio-util = "=0.7.20"`, `async-trait = "=0.1.95"`, `md-5 = "=0.11.0"`, `blowfish = "=0.10.0"`, `cbc = "=0.2.1"` (`alloc`, `block-padding`), `zeroize = "=1.9.2"`.
+- Manifest: `symphonia = "=0.6.1"` (features `aac`, `alac`, `flac`, `isomp4`, `mp3`, `ogg`, `pcm`, `vorbis`, `wav`), `cpal = "=0.18.2"`, `rtrb = "=0.4.1"`, `rusqlite = "=0.44.0"` (`bundled`), `security-framework = "=3.7.0"`, `reqwest = "=0.13.5"` (`native-tls`, `json`, `stream`, `http2`, `charset`), `tokio = "=1.55.0"`, `tokio-util = "=0.7.20"`, `async-trait = "=0.1.95"`, `md-5 = "=0.11.0"`, `blowfish = "=0.10.0"`, `cbc = "=0.2.1"` (`alloc`, `block-padding`), `zeroize = "=1.9.2"`.
 - Packages resolved in `spikes/stack-smoke/Cargo.lock`: 254 `name = ` entries.
-- First two build attempts failed (6 compile errors total) and were fixed against the crate sources in the local cargo registry:
+- First two build attempts failed (five compile errors across both attempts: one E0599 and two E0061, then two E0308) and were fixed against the crate sources in the local cargo registry:
   - cpal 0.18.2: `default_output_device` is a method of the `HostTrait` trait (needs `use cpal::traits::{DeviceTrait, HostTrait}`); `build_output_stream` takes `StreamConfig` **by value** (`cpal-0.18.2/src/traits.rs` line 318).
   - security-framework 3.7.0: `set_generic_password(service, account, password)` and `delete_generic_password(service, account)` take `&str`; `generic_password` takes a `PasswordOptions` value built with `PasswordOptions::new_generic_password(service, account)` (`security-framework-3.7.0/src/passwords.rs`).
 - Final run (`perl -e 'alarm 420; exec @ARGV' cargo test --offline -- --test-threads=1 --nocapture`), exit code 0:

@@ -2,7 +2,7 @@
 
 - Status: Proposed (gate G1, 2026-12-27)
 - Date: 2026-12-27
-- Related: SPEC O2, REQ-102–REQ-106, REQ-201, REQ-202, REQ-301, REQ-401, REQ-701; AGENT.md §7.A; ADR 0002, ADR 0003, ADR 0015
+- Related: SPEC O2, REQ-102–REQ-106, REQ-201, REQ-202, REQ-301, REQ-307, REQ-401; AGENT.md §7.A; ADR 0002, ADR 0003, ADR 0015
 - Evidence: `docs/research/2026-12-27-rust-dependencies.md`, `docs/research/2026-12-27-deezer-unofficial-interface.md`, `docs/research/2026-12-26-native-clients-prior-art.md`
 
 ## Context and constraints
