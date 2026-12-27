@@ -1,8 +1,8 @@
 # ROADMAP.md — Deezly
 
-- Version: 0.2.2 (M1 in progress)
+- Version: 0.2.2 (M1 ready to close — to ratify)
 - Date: 2026-12-27
-- Status: G0 and G1 closed on 2026-12-27 (G1-D1 and G1-D2; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016). Public product name: Deezly (ADR 0017, brand risk accepted). The M1 plan was validated by the maintainer on 2026-12-27 (`STATE.md` session 9); M1 is in progress. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure.
+- Status: G0 and G1 closed on 2026-12-27 (G1-D1 and G1-D2; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). The M1 plan was validated by the maintainer on 2026-12-27 (`STATE.md` session 9); all M1 exit criteria are met and M1 is ready to close, awaiting maintainer ratification. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
@@ -34,7 +34,7 @@
   3. CI runs on macOS arm64 and passes: format, Clippy with warnings denied, tests, documentation build, dependency license allowlist, vulnerability audit, secret scan.
   4. License decision (ADR 0011) is accepted; LICENSE-MIT, LICENSE-APACHE, README (public name Deezly per ADR 0017, unofficial status and risks stated), CONTRIBUTING, CODE_OF_CONDUCT (real contact channel), and SECURITY (real reporting channel) exist; `CHANGELOG.md` is updated.
   5. Branch and pull-request workflow is in use; main stays buildable; the public GitHub repository is opened once the criterion 4 files and the public name Deezly (ADR 0017) exist, after a full-history secret scan (ADR 0016).
-- **Status**: In progress — plan validated 2026-12-27 (`STATE.md` session 9).
+- **Status**: Ready to close — to ratify. Plan validated 2026-12-27; all five exit criteria met (public repository, PR #1 merged, CI green, branch protection and private vulnerability reporting enabled; evidence in `STATE.md` session 9 and `docs/verification/m1-bundle-check.md`). Closure requires the maintainer's decision.
 
 ## M2 — Domain and fictitious provider
 

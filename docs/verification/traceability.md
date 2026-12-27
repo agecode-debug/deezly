@@ -82,4 +82,5 @@
 - Gates: `deny.toml` and `.gitleaks.toml` in place; `cargo deny --locked check` and `gitleaks git` pass locally; CI workflow configured.
 - Files: `LICENSE-MIT`, `LICENSE-APACHE`, `README.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md` present.
 - Bundle: `scripts/bundle.sh` produces `dist/Deezly.app`, ad-hoc signed with Hardened Runtime and four entitlements; `otool -l` shows minos 15.0.
+- Public repository: <https://github.com/agecode-debug/deezly>; CI runs [52117571350](https://github.com/agecode-debug/deezly/actions/runs/52117571350) (PR #1) and [52117679372](https://github.com/agecode-debug/deezly/actions/runs/52117679372) (`main`) pass; branch protection requires `ci` and `pr-title`.
 - Test names listed as "planned" are indicative; concrete identifiers are added when each test is written.
