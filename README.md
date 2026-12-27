@@ -2,6 +2,8 @@
 
 Deezly is a native macOS music client written in Rust. It is an unofficial Deezer client for the listener's own paid account, built to host other providers through one provider contract.
 
+[![CI](https://github.com/agecode-debug/deezly/actions/workflows/ci.yml/badge.svg)](https://github.com/agecode-debug/deezly/actions/workflows/ci.yml)
+
 > **Unofficial client.** Deezly is not affiliated with, endorsed by, or sponsored by Deezer. It plays music using your own paid Deezer account.
 
 ## Status
