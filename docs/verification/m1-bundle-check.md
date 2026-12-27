@@ -16,7 +16,7 @@
 |---|---|---|
 | Format | `cargo fmt --all --check` | OK (exit 0) |
 | Clippy | `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Finished, exit 0 (lints of ADR 0012 active; one `#[allow(clippy::missing_const_for_fn, reason = ...)]` on the empty `main`) |
-| Tests | `cargo nextest run --workspace --all-features --locked --profile ci --no-tests=pass` | 0 tests across 10 binaries, 0 passed, exit 0 (skeleton; `--no-tests=pass` is temporary until M2) |
+| Tests | `cargo nextest run --workspace --all-features --locked --profile ci --no-tests=pass` | 0 tests across 10 binaries, 0 passed, exit 0 (skeleton; `--no-tests=pass` is temporary until M2). CI profile: `retries = 0`, `fail-fast = true`, `slow-timeout = "60s"` with no termination (warning only, per ADR 0012 and the nextest configuration reference) |
 | Doc tests | `cargo test --workspace --doc --locked` | 0 passed, 0 failed, exit 0 |
 | Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Generated docs for 10 crates, no warnings, exit 0 |
 | Dependency policy | `cargo deny --locked check` | `advisories ok, bans ok, licenses ok, sources ok`; warns that some allowed licences are unmatched because there are no external dependencies yet (expected at M1) |
@@ -24,7 +24,7 @@
 
 ## Bundle (`scripts/bundle.sh`)
 
-- Output: `dist/Deezly.app` (working name; version 0.1.0 from the workspace manifest), about 448 KiB on disk for the empty skeleton. `dist/` is ignored by git.
+- Output: `dist/Deezly.app` (version 0.1.0 from the workspace manifest), about 448 KiB on disk for the empty skeleton. `dist/` is ignored by git.
 - `codesign --verify --strict --verbose=2 dist/Deezly.app`: `valid on disk`, `satisfies its Designated Requirement`.
 - `codesign -dv dist/Deezly.app`:
   - `Identifier=app.deezly.music`
@@ -39,12 +39,15 @@
 
 - Repository: <https://github.com/agecode-debug/deezly> (public). It was created private on 2026-12-27 so that the pull request could run CI while the open-source files were not yet on `main`; it was made public right after the merge, before any announcement. `gh repo view` confirms `visibility: PUBLIC`.
 - Pull request: [#1](https://github.com/agecode-debug/deezly/pull/1) "chore(m1): add workspace skeleton, CI and open-source files" — checks `ci` (pass, 20 s) and `pr-title` (pass, 3 s); merged by rebase into `main` (`d729671`, seven commits on top of `dfb1a5e`); branch deleted.
-- CI run on the pull request: <https://github.com/agecode-debug/deezly/actions/runs/52117571350> — success on the `macos-26` runner (macOS 26.7.3, arm64; Rust 1.101.0-aarch64-apple-darwin installed from `rust-toolchain.toml`). All steps pass: format, Clippy `-D warnings`, nextest (0 tests), doctests, rustdoc `-D warnings`, `cargo deny --locked check` (`advisories ok, bans ok, licenses ok, sources ok`), gitleaks (`no leaks found`).
-- CI run on `main` after the merge: <https://github.com/agecode-debug/deezly/actions/runs/52117679372> — success.
-- Branch protection on `main` (classic protection): required status checks `ci` and `pr-title`; pull request required (0 required approvals, so the maintainer can merge their own pull request); linear history required; force pushes and deletions blocked; rules enforced for administrators.
+- CI run on PR #1: <https://github.com/agecode-debug/deezly/actions/runs/52117571350> — success on the `macos-26` runner (macOS 26.7.3, arm64; Rust 1.101.0-aarch64-apple-darwin installed from `rust-toolchain.toml`). All steps pass: format, Clippy `-D warnings`, nextest (0 tests), doctests, rustdoc `-D warnings`, `cargo deny --locked check` (`advisories ok, bans ok, licenses ok, sources ok`), gitleaks (`no leaks found`).
+- CI run on `main` after PR #1: <https://github.com/agecode-debug/deezly/actions/runs/52117679372> — success.
+- Pull request [#2](https://github.com/agecode-debug/deezly/pull/2) "docs(m1): record public opening and CI verification" — checks pass (run <https://github.com/agecode-debug/deezly/actions/runs/52117863057>); merged by rebase (`main` at `6067507`). CI run on `main` at `6067507`: <https://github.com/agecode-debug/deezly/actions/runs/52118558790> — success.
+- Branch protection on `main` (classic protection): required status checks `ci`, `pr-title` and `dco` (the `dco` check was added in the close-out pass); pull request required (0 required approvals, so the maintainer can merge their own pull request); linear history required; force pushes and deletions blocked; rules enforced for administrators.
+- The `min-os` workflow was dispatched on `main` (2026-12-27): run <https://github.com/agecode-debug/deezly/actions/runs/52120444631> on `macos-15`.
+- End-of-milestone report with all exit criteria, deviations and open decisions: `docs/verification/m1-report.md`.
 - GitHub private vulnerability reporting enabled (`GET /repos/agecode-debug/deezly/private-vulnerability-reporting` returns `{"enabled":true}`).
 - Repository metadata: description "Unofficial native macOS Deezer client in Rust (early development)"; topics `rust`, `macos`, `deezer`, `music`, `desktop-app`.
-- Not run: the `min-os` workflow (manual dispatch or tags only).
+- Not required: the `min-os` workflow stays manual dispatch or tags only.
 
 ## Not verified at M1
 
