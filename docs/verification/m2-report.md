@@ -5,7 +5,8 @@
 - Status: **Closed — ratified by maintainer decision M2-R1 on 2026-12-30** (AGENT.md §10.2; only the maintainer closes a milestone)
 - Repository: <https://github.com/agecode-debug/deezly> (public since 2026-12-27)
 - Rule: AGENT.md §10.2 and §11. Evidence files: `docs/verification/traceability.md` 1.3, `docs/research/2026-12-27-rust-dependencies.md` §5, this report.
-- Close-out record: pull request #12 ("docs(m2): record final M2 close-out evidence") merged by rebase on `main` at `10928ec`; its CI run [52156329269](https://github.com/agecode-debug/deezly/actions/runs/52156329269) passed on attempt 2 (head `3c4dcec`, job 1 m 0 s; attempt 1 cancelled before starting by runner capacity), and the final `main` run [52159363609](https://github.com/agecode-debug/deezly/actions/runs/52159363609) passed on `10928ec` (19:24:48–19:26:04 UTC). It records the PR #11 merge commits, the final PR #11 CI run, the runner-capacity retries and the `main` run after the merge. Closure record: documentation pull request #14 ("docs(m3): close M2 and write the M3 plan") recorded the maintainer decisions M2-R1 and M2-R2 on 2026-12-30; its CI run [52726733333](https://github.com/agecode-debug/deezly/actions/runs/52726733333) passed on head `5e2611b` (job 1 m 0 s).
+- Close-out record: pull request #12 ("docs(m2): record final M2 close-out evidence") merged by rebase on `main` at `10928ec`; its CI run [52156329269](https://github.com/agecode-debug/deezly/actions/runs/52156329269) passed on attempt 2 (head `3c4dcec`, job 1 m 0 s; attempt 1 cancelled before starting by runner capacity), and the final `main` run [52159363609](https://github.com/agecode-debug/deezly/actions/runs/52159363609) passed on `10928ec` (19:24:48–19:26:04 UTC). It records the PR #11 merge commits, the final PR #11 CI run, the runner-capacity retries and the `main` run after the merge.
+- Closure record: documentation pull request #14 ("docs(m3): close M2 and write the M3 plan") recorded the maintainer decisions M2-R1 and M2-R2 on 2026-12-30; its CI run [52726733333](https://github.com/agecode-debug/deezly/actions/runs/52726733333) passed on head `5e2611b` (job 1 m 0 s).
 
 ## 1. Summary
 
@@ -16,7 +17,7 @@
 5. **99 tests** pass locally and in CI (domain 48, store 15, fake 15, local 8, app 13). No Deezer code, no network access, no real credential, no UI, audio or Keychain feature code was added at M2.
 6. All five M2 exit criteria are demonstrated in §3. The maintainer ratified and closed M2 on 2026-12-30 (decision M2-R1, answer "M2R1 oui") and requested the M3 plan (decision M2-R2, answer "M2R2 oui"); outcomes are in §2. The M3 plan is written in `STATE.md` (session 12) and awaits validation.
 
-## 2. Decisions requested (maintainer, 2026-12-27)
+## 2. Decisions requested (maintainer, 2026-12-27; answered 2026-12-30)
 
 | # | Decision | Default | Outcome |
 |---|---|---|---|
