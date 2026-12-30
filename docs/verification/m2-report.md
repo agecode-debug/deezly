@@ -2,9 +2,9 @@
 
 - Date: 2026-12-27
 - Milestone: M2 — Domain and fictitious provider (`ROADMAP.md`)
-- Status: **Ready to close — to ratify** (AGENT.md §10.2; only the maintainer closes a milestone)
+- Status: **Closed — ratified by maintainer decision M2-R1 on 2026-12-30** (AGENT.md §10.2; only the maintainer closes a milestone)
 - Repository: <https://github.com/agecode-debug/deezly> (public since 2026-12-27)
-- Rule: AGENT.md §10.2 and §11. Evidence files: `docs/verification/traceability.md` 1.2, `docs/research/2026-12-27-rust-dependencies.md` §5, this report.
+- Rule: AGENT.md §10.2 and §11. Evidence files: `docs/verification/traceability.md` 1.3, `docs/research/2026-12-27-rust-dependencies.md` §5, this report.
 - Close-out record: pull request #12 ("docs(m2): record final M2 close-out evidence") merged by rebase on `main` at `10928ec`; its CI run [52156329269](https://github.com/agecode-debug/deezly/actions/runs/52156329269) passed on attempt 2 (head `3c4dcec`, job 1 m 0 s; attempt 1 cancelled before starting by runner capacity), and the final `main` run [52159363609](https://github.com/agecode-debug/deezly/actions/runs/52159363609) passed on `10928ec` (19:24:48–19:26:04 UTC). It records the PR #11 merge commits, the final PR #11 CI run, the runner-capacity retries and the `main` run after the merge.
 
 ## 1. Summary
@@ -14,14 +14,14 @@
 3. It delivers the shared provider contract suite (`deezly-provider-contract`), the deterministic fictitious provider with fault hooks (`deezly-provider-fake`) and a second, local fixture provider (`deezly-provider-local`); both providers pass the shared contract in CI and the fake provider also passes the fault contract.
 4. It delivers the provider registry and provider-agnostic presentation logic in `deezly-app`, `cargo metadata` dependency-rule tests for ADR 0002, and pinned CI check tools (cargo-deny 0.22.3, cargo-nextest 0.9.154, gitleaks 8.30.1) with SHA-256 verification; `--no-tests=pass` is removed.
 5. **99 tests** pass locally and in CI (domain 48, store 15, fake 15, local 8, app 13). No Deezer code, no network access, no real credential, no UI, audio or Keychain feature code was added at M2.
-6. All five M2 exit criteria are demonstrated in §3. M2 is ready to close — to ratify; decisions M2-R1 and M2-R2 (§2) await the maintainer.
+6. All five M2 exit criteria are demonstrated in §3. The maintainer ratified and closed M2 on 2026-12-30 (decision M2-R1, answer "M2R1 oui") and requested the M3 plan (decision M2-R2, answer "M2R2 oui"); outcomes are in §2. The M3 plan is written in `STATE.md` (session 12) and awaits validation.
 
 ## 2. Decisions requested (maintainer, 2026-12-27)
 
 | # | Decision | Default | Outcome |
 |---|---|---|---|
-| M2-R1 | Ratify and close M2 as delivered, including the recorded deviations M2-D1 to M2-D5 (§4)? | Close as written | Pending |
-| M2-R2 | After M2 closure, write the M3 plan (Deezer provider under the ADR 0015 guardrails and the file-backed local library provider) for validation before any M3 code? | Yes | Pending |
+| M2-R1 | Ratify and close M2 as delivered, including the recorded deviations M2-D1 to M2-D5 (§4)? | Close as written | **Yes** (`M2R1 oui`, 2026-12-30): M2 ratified and closed on 2026-12-30 by maintainer decision M2-R1; status set to Closed in `ROADMAP.md`; deviations M2-D1 to M2-D5 accepted. |
+| M2-R2 | After M2 closure, write the M3 plan (Deezer provider under the ADR 0015 guardrails and the file-backed local library provider) for validation before any M3 code? | Yes | **Yes** (`M2R2 oui`, 2026-12-30): M3 plan written in `STATE.md` (session 12) and submitted for validation; no M3 code before validation. |
 
 ## 3. Exit criteria — evidence
 
@@ -97,4 +97,4 @@ Runner-capacity note (2026-12-27): GitHub hosted `macos-26` arm64 runners were s
 
 ## 6. Next action
 
-M2 awaits the maintainer's ratification: answer M2-R1 (close M2) and M2-R2 (write the M3 plan for validation) in §2. After closure, write and validate the M3 plan (Deezer primary provider under ADR 0015 guardrails, local file-backed provider, guardrail and fault-injection tests) before any M3 code. No M3 code is written before validation.
+M2 is closed by maintainer decision M2-R1 (2026-12-30). The M3 plan (file-backed local library provider, Keychain credential store, Deezer primary provider under the ADR 0015 guardrails, dated live verification gate, guardrail and fault-injection tests) is written in `STATE.md` (session 12) and awaits validation: the maintainer answers M3-R1 to M3-R4 (defaults in the plan). No M3 code is written before validation; the live Deezer verification gate (increment 3) needs the maintainer's paid account and their own terminal run.

@@ -1,10 +1,10 @@
 # Traceability Table
 
-- Version: 1.2 (M2 execution record; M1 baseline and closure records kept)
-- Date: 2026-12-27
+- Version: 1.3 (M2 closed; M3 plan awaiting validation; M1 baseline and closure records kept)
+- Date: 2026-12-30
 - Rule: AGENT.md §10.1, REQ-804. Every `REQ-xxx` and `NFR-xxx` maps to at least one automated test or a dated manual verification record in `docs/verification/`.
 - Status values: **Planned** (evidence not written yet), **In progress** (partial evidence at M1/M2), **Verified** (evidence archived in CI or in a dated record).
-- Sources: `SPEC.md` 0.2.3 (48 REQ, 12 NFR), ADRs 0001–0017, `docs/verification/nfr-budgets.md`, `docs/verification/m2-report.md`.
+- Sources: `SPEC.md` 0.2.4 (48 REQ, 12 NFR), ADRs 0001–0017, `docs/verification/nfr-budgets.md`, `docs/verification/m2-report.md`.
 - Test identifiers use `crate path::tests::name` for unit tests and `crate::target name` for integration-test binaries.
 
 ## Functional requirements
@@ -77,7 +77,7 @@
 | NFR-011 | Logging: structured local logs, redaction, bounded files, `DEEZLY_LOG` | Redaction tests; rotation tests; release log review | M4, M5 | Planned |
 | NFR-012 | Distribution: `.app` bundle by script, sandbox, minimal entitlements, ad-hoc; no admin rights | Bundle, codesign and entitlements output recorded in `m1-bundle-check.md`; release checklist at M5 | M1, M5 | In progress |
 
-## M2 snapshot (2026-12-27)
+## M2 snapshot (2026-12-27; closed by maintainer decision M2-R1 on 2026-12-30)
 
 - Code: domain core, rules and property tests in `deezly-domain` (48 tests); SQLite store in `deezly-store` (15 tests); shared contract suite in `deezly-provider-contract`; fake provider and fault hooks in `deezly-provider-fake` (13 unit + 2 contract tests); local fixture provider in `deezly-provider-local` (7 unit + 1 contract test); registry, presentation logic and dependency-rule tests in `deezly-app` (5 unit + 2 registration + 6 `cargo metadata` tests). Total: **99 tests** in `cargo nextest run --workspace --all-features --locked --profile ci`.
 - Store: schema version 1 limited to `local_playlists`, `local_playlist_tracks` and `queue_snapshot` (D10 resolved); databases on tempfile directories in tests; no test touches a real user directory.
