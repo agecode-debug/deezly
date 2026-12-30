@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -225,7 +226,7 @@ fn identity_and_capability_profile_match_the_local_library() {
     assert_eq!(capabilities.qualities[0].id, QUALITY_ID);
     assert_eq!(capabilities.qualities[0].label_key, QUALITY_LABEL_KEY);
     assert_eq!(capabilities.qualities[0].codec, "source");
-    assert!(capabilities.qualities[0].lossless);
+    assert!(!capabilities.qualities[0].lossless);
     assert!(capabilities.rate_budget_limit.is_none());
     let index = Arc::new(TestIndex::new());
     let provider = LocalProvider::new(index);
@@ -373,6 +374,13 @@ async fn scan_skips_corrupt_unsupported_and_symlink_entries() {
     std::os::unix::fs::symlink(&outside, root.join("escape.wav")).unwrap();
     std::os::unix::fs::symlink(&outside, root.join("escape.flac")).unwrap();
     std::os::unix::fs::symlink(&outside_dir, root.join("linked")).unwrap();
+    let unreadable_file = root.join("unreadable.flac");
+    fs::copy(root.join("dawn.flac"), &unreadable_file).unwrap();
+    fs::set_permissions(&unreadable_file, fs::Permissions::from_mode(0o000)).unwrap();
+    let locked_dir = root.join("locked");
+    fs::create_dir_all(&locked_dir).unwrap();
+    fs::write(locked_dir.join("hidden.wav"), minimal_wav()).unwrap();
+    fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o000)).unwrap();
 
     let index = Arc::new(TestIndex::new());
     let provider = LocalProvider::new(index.clone());
@@ -380,8 +388,10 @@ async fn scan_skips_corrupt_unsupported_and_symlink_entries() {
         .scan_folder(&root, &CancellationToken::new())
         .await
         .unwrap();
+    fs::set_permissions(&unreadable_file, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(report.indexed_tracks, 6);
-    assert_eq!(report.skipped_entries, 7);
+    assert_eq!(report.skipped_entries, 9);
     let tracks = index.list_tracks().await.unwrap();
     assert_eq!(tracks.len(), 6);
     assert!(

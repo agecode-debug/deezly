@@ -1,4 +1,6 @@
-//! Read-only ranged reader over an original local audio file.
+//! Read-only ranged reader over an original local audio file. Each read is
+//! bounded by the caller's requested length; M4 audio callers request bounded
+//! chunks.
 
 use std::io::SeekFrom;
 

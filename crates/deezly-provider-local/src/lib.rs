@@ -5,10 +5,15 @@
 //! ADR 0005 (FLAC, MP3, AAC-LC and ALAC in M4A, Ogg Vorbis, WAV). It serves a
 //! deterministic catalogue, search and pagination derived from the index, and
 //! hands off read-only ranged streams over the original files without copying
-//! them (ADR 0005, ADR 0006). Unsupported groups stay unsupported: no account
-//! playlists, favourites, lyrics, radio, authentication or rate budget; local
-//! playlists and favourites are handled by the application and the local
-//! store. Security-scoped bookmarks are carried to M4 (decision M3-R4).
+//! them (ADR 0005, ADR 0006). Missing tags use documented fallbacks: the title
+//! falls back to the file stem, the artist to `Unknown artist`, and optional
+//! fields stay empty. The single quality tier `local-original` serves the
+//! original source file without transcoding; it does not claim lossless because
+//! originals may be lossy (MP3, AAC, Ogg Vorbis). Unsupported groups stay
+//! unsupported: no account playlists, favourites, lyrics, radio, authentication
+//! or rate budget; local playlists and favourites are handled by the application
+//! and the local store. Security-scoped bookmarks are carried to M4 (decision
+//! M3-R4).
 
 mod audio;
 mod catalog;
@@ -42,6 +47,7 @@ use crate::scan::{ScanOutcome, scan_blocking};
 pub const PROVIDER_ID: &str = "local";
 
 /// Identifier of the single quality tier: the original source file, no transcoding.
+/// The tier does not claim lossless: originals may be MP3, AAC or Ogg Vorbis.
 pub const QUALITY_ID: &str = "local-original";
 
 /// Localisation key of the quality tier label.
@@ -72,7 +78,8 @@ pub fn declared_capabilities() -> Capabilities {
             id: QUALITY_ID.to_owned(),
             label_key: QUALITY_LABEL_KEY.to_owned(),
             codec: "source".to_owned(),
-            lossless: true,
+            // Original files may be lossy (MP3, AAC, Vorbis): no lossless claim.
+            lossless: false,
             max_sample_rate_hz: None,
             max_bit_depth: None,
         }],
@@ -119,7 +126,9 @@ impl LocalProvider {
     ///
     /// Supported files are read with `lofty`; unreadable, corrupt, unsupported
     /// or escaping entries are skipped and counted in the report. A rescan is
-    /// idempotent and removes tracks whose files disappeared.
+    /// idempotent and removes tracks whose files disappeared. The folder record
+    /// and its tracks are written in two index calls; if the second fails, the
+    /// previous tracks stay indexed and the next scan repairs the folder.
     pub async fn scan_folder(
         &self,
         root: &Path,
@@ -237,9 +246,8 @@ impl MusicProvider for LocalProvider {
         cancel: &CancellationToken,
     ) -> Result<Track, ProviderError> {
         check_cancel(cancel)?;
-        self.load_catalog()
-            .await?
-            .tracks
+        let tracks = self.index.list_tracks().await.map_err(index_error)?;
+        tracks
             .iter()
             .find(|track| track.id == *id)
             .map(deezly_domain::store::IndexedTrack::to_track)
@@ -328,9 +336,8 @@ impl MusicProvider for LocalProvider {
                 format!("unknown local quality {requested}"),
             )));
         }
-        let catalogue = self.load_catalog().await?;
-        let track = catalogue
-            .tracks
+        let tracks = self.index.list_tracks().await.map_err(index_error)?;
+        let track = tracks
             .into_iter()
             .find(|track| track.id == *track_id)
             .ok_or_else(|| not_found("track", track_id.as_str()))?;
@@ -406,10 +413,12 @@ pub(crate) fn is_safe_relative_path(path: &str) -> bool {
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+
     let digest = Sha256::digest(bytes);
     let mut hex = String::with_capacity(digest.len() * 2);
     for byte in digest {
-        let _ = std::fmt::Write::write_fmt(&mut hex, format_args!("{byte:02x}"));
+        let _ = write!(hex, "{byte:02x}");
     }
     hex
 }
