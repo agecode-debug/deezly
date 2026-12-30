@@ -1,8 +1,8 @@
 # ROADMAP.md — Deezly
 
-- Version: 0.2.5 (M1 closed; M2 ready to close — to ratify)
-- Date: 2026-12-27
-- Status: G0, G1 and M1 closed on 2026-12-27 (G1-D1, G1-D2, M1-R1; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). M1 was ratified and closed by the maintainer on 2026-12-27 (decision M1-R1); the outcomes of decisions M1-R1 to M1-R4 and the evidence are in `docs/verification/m1-report.md`. The M2 plan was written in `STATE.md` (session 10) and validated by the maintainer on 2026-12-27 (session 11, "Je valide"); increments 1–6 are executed and M2 is ready to close — to ratify; the end-of-milestone report is `docs/verification/m2-report.md` and only the maintainer closes a milestone (AGENT.md §10.2). Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure; 0.2.3 recorded M1 closure and the M2 plan; 0.2.4 recorded the M2 validation; 0.2.5 records M2 execution complete and ready to close — to ratify.
+- Version: 0.2.6 (M2 closed; M3 plan awaiting validation)
+- Date: 2026-12-30
+- Status: G0, G1, M1 and M2 are closed (G1-D1, G1-D2, M1-R1 on 2026-12-27; M2-R1 on 2026-12-30; ADRs 0001–0017 Accepted). Repository visibility: public without prior legal advice (ADR 0016), <https://github.com/agecode-debug/deezly>. Public product name: Deezly (ADR 0017, brand risk accepted). M1 was ratified and closed by the maintainer on 2026-12-27 (decision M1-R1); the outcomes of decisions M1-R1 to M1-R4 and the evidence are in `docs/verification/m1-report.md`. M2 was validated on 2026-12-27 (`Je valide`), executed in increments 1–6 (PRs #6–#13) and ratified and closed by the maintainer on 2026-12-30 (decision M2-R1, answer "M2R1 oui"); the outcomes of decisions M2-R1 and M2-R2, the evidence and deviations M2-D1 to M2-D5 are in `docs/verification/m2-report.md`. The M3 plan (file-backed local library provider, Keychain credential store, Deezer provider under the ADR 0015 guardrails) was written in `STATE.md` (session 12) and awaits maintainer validation (decision M2-R2); no M3 code before validation. Version 0.1.1 was the G0 revision of 2026-12-26; 0.2 was the G1 dossier; 0.2.1 recorded G1 closure; 0.2.3 recorded M1 closure and the M2 plan; 0.2.4 recorded the M2 validation; 0.2.5 recorded M2 execution complete and ready to close; 0.2.6 records M2 closure and the M3 plan awaiting validation.
 - Rule: no milestone without verifiable exit criteria. Statuses: Not started / In progress / Awaiting validation / Ready to close — to ratify / Closed by maintainer. Only the maintainer declares a milestone closed (AGENT.md §10.2). Dates are not fixed; milestone plans are written and validated in `STATE.md` at each start (AGENT.md §3.2).
 
 ## Gates
@@ -46,7 +46,7 @@
   3. A second local or test provider is added by touching only its module and its registration (proof of AGENT.md §7.A); core and interface unchanged.
   4. Capability model tests show that unsupported capabilities hide or disable actions with an explanation.
   5. CI passes with no real network access and no real credentials.
-- **Status**: Ready to close — to ratify — plan written in `STATE.md` (session 10) and validated by the maintainer on 2026-12-27 (session 11); increments 1–6 executed on `feat/` branches with one pull request each (PRs #6–#11), plus the documentation-only close-out record PR #12; all five exit criteria demonstrated with evidence in `docs/verification/m2-report.md` §3 and concrete tests in `docs/verification/traceability.md`; decisions M2-R1 and M2-R2 await the maintainer; only the maintainer closes the milestone (AGENT.md §10.2).
+- **Status**: Closed by maintainer (decision M2-R1, 2026-12-30). Plan written in `STATE.md` (session 10) and validated on 2026-12-27 (session 11, "Je valide"); increments 1–6 executed on `feat/` branches with one pull request each (PRs #6–#11), plus the documentation-only close-out records PR #12 and PR #13; all five exit criteria demonstrated with evidence in `docs/verification/m2-report.md` §3 and concrete tests in `docs/verification/traceability.md`; outcomes of decisions M2-R1 and M2-R2 in `docs/verification/m2-report.md` §2. M2 scope unchanged: no Deezer code, no network access, no UI, audio or Keychain feature code.
 
 ## M3 — First real providers: Deezer (primary) and local library (secondary)
 
@@ -59,7 +59,7 @@
   4. Guardrail tests pass: CI secret scan; session cookie only through the Keychain abstraction; runtime key retrieval, never logged or persisted; storage-layer tests prove no audio written to disk; listen report sent on playback; rate limiter active; paid-account and entitlement checks.
   5. Fault-injection tests pass: timeout, HTTP 429, expired or invalid session (re-login prompt, no retry loop), invalid JSON or content, stream URL failure.
   6. A dated manual check with the maintainer's own paid Deezer account on macOS records: full track plays, unofficial notice visible on onboarding and about screen, no download or export action in the interface.
-- **Status**: Not started.
+- **Status**: Awaiting validation — plan written in `STATE.md` (session 12, 2026-12-30) and submitted to the maintainer; decisions M3-R1 to M3-R4 (defaults in the plan). No M3 code before validation.
 
 ## M4 — Audio playback and system integration
 

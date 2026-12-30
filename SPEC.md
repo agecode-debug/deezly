@@ -1,9 +1,9 @@
 # SPEC.md — Deezly
 
-- Version: 0.2.3 (G1 validated; M1 closed)
-- Date: 2026-12-27
-- Status: Validated at G1 by maintainer decisions G1-D1 and G1-D2 on 2026-12-27 (SPEC 0.2; `docs/g1/report.md` §7); milestone M1 closed by maintainer decision M1-R1 on 2026-12-27. Version 0.1.1 (G0, revised, 2026-12-26) was validated by maintainer decision D1 on 2026-12-27.
-- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidated the capability matrix (§6), quantified the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and added the target architecture (§10). Version 0.2.1 recorded G1 validation and updated the repository-visibility constraint and the ADR statuses under ADR 0016. Version 0.2.2 updates REQ-211, O4, N5 and the §6 constraint for the public product name Deezly (ADR 0017); no requirement was added or removed (48 REQ, 12 NFR). Version 0.2.3 records the closure of M1 (decision M1-R1, 2026-12-27); no requirement was added or removed (48 REQ, 12 NFR).
+- Version: 0.2.4 (G1 validated; M1 and M2 closed)
+- Date: 2026-12-30
+- Status: Validated at G1 by maintainer decisions G1-D1 and G1-D2 on 2026-12-27 (SPEC 0.2; `docs/g1/report.md` §7); milestones M1 and M2 closed by maintainer decisions M1-R1 on 2026-12-27 and M2-R1 on 2026-12-30. Version 0.1.1 (G0, revised, 2026-12-26) was validated by maintainer decision D1 on 2026-12-27.
+- Changes: any change to this document passes through a gate or an ADR (AGENT.md §4). Version 0.2 consolidated the capability matrix (§6), quantified the non-functional budgets (§7, protocol in `docs/verification/nfr-budgets.md`), and added the target architecture (§10). Version 0.2.1 recorded G1 validation and updated the repository-visibility constraint and the ADR statuses under ADR 0016. Version 0.2.2 updates REQ-211, O4, N5 and the §6 constraint for the public product name Deezly (ADR 0017); no requirement was added or removed (48 REQ, 12 NFR). Version 0.2.3 records the closure of M1 (decision M1-R1, 2026-12-27); no requirement was added or removed (48 REQ, 12 NFR). Version 0.2.4 records the closure of M2 (decision M2-R1, 2026-12-30); no requirement was added or removed (48 REQ, 12 NFR).
 - Provider capability matrix: §6 (single location). Target architecture: §10. Decisions: ADR 0001–0017 (`docs/adr/`), all Accepted; repository visibility: ADR 0016; public name: ADR 0017.
 
 ## 1. Purpose and scope
@@ -201,6 +201,7 @@ Budgets are targets verified by dated measurement; the protocol, reference machi
 ## 9. Traceability and change control
 
 - Requirements use stable identifiers `REQ-xxx`; non-functional constraints use `NFR-xxx`. Removed requirements are never renumbered.
+- Revision 0.2.4 (2026-12-30): records the closure of M2 by maintainer decision M2-R1; no requirement change. Requirements unchanged: 48 REQ, 12 NFR.
 - Revision 0.2.3 (2026-12-27): records the closure of M1 by maintainer decision M1-R1; no requirement change. Requirements unchanged: 48 REQ, 12 NFR.
 - Revision 0.2.2 (2026-12-27): REQ-211, O4, N5 and the §6 constraint updated for the public product name "Deezly" (ADR 0017, brand risk accepted). Requirements unchanged: 48 REQ, 12 NFR; no requirement removed or renumbered.
 - Revision 0.2 (2026-12-27): G1 revision. Capability matrix consolidated with Deferred/Unsupported statuses and G1 decisions (§6); NFR-003 budgets quantified and other NFRs made concrete (§7); target architecture added (§10); header updated. Requirements unchanged: 48 REQ, 12 NFR; no requirement removed or renumbered.
