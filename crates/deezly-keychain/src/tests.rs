@@ -1,13 +1,15 @@
 use std::error::Error as _;
 
-use deezly_domain::credential::{CredentialKey, CredentialKind, CredentialStore, SecretBytes};
+use deezly_domain::credential::{
+    CredentialError, CredentialKey, CredentialKind, CredentialStore, SecretBytes,
+};
 use deezly_domain::ids::ProviderId;
 use security_framework::base::Error as PlatformError;
 
 use crate::{
-    ERR_SEC_AUTH_FAILED, ERR_SEC_INTERACTION_NOT_ALLOWED, ERR_SEC_MISSING_ENTITLEMENT,
-    ERR_SEC_NOT_AVAILABLE, ERR_SEC_USER_CANCELED, KeychainCredentialStore, MemoryCredentialStore,
-    map_platform_error,
+    ERR_SEC_AUTH_FAILED, ERR_SEC_INTERACTION_NOT_ALLOWED, ERR_SEC_ITEM_NOT_FOUND,
+    ERR_SEC_MISSING_ENTITLEMENT, ERR_SEC_NOT_AVAILABLE, ERR_SEC_USER_CANCELED,
+    MemoryCredentialStore, delete_all, deleted_result, loaded_secret, map_platform_error,
 };
 
 const SECRET_ONE: &[u8] = b"synthetic-secret-one";
@@ -122,8 +124,75 @@ fn keychain_errors_map_to_closed_kinds_with_platform_cause() {
 }
 
 #[test]
-fn keychain_store_is_constructible_without_touching_the_keychain() {
-    let store = KeychainCredentialStore::new();
-    let copied = store;
-    assert_eq!(format!("{copied:?}"), "KeychainCredentialStore");
+fn load_converts_missing_item_to_none_and_keeps_other_errors() {
+    let missing = loaded_secret(Err(PlatformError::from_code(ERR_SEC_ITEM_NOT_FOUND)))
+        .expect("missing item maps to Ok(None)");
+    assert!(missing.is_none());
+
+    let loaded = loaded_secret(Ok(SECRET_ONE.to_vec()))
+        .expect("successful load maps to Ok(Some)")
+        .expect("secret is present");
+    assert_eq!(loaded.expose(), SECRET_ONE);
+
+    let denied = loaded_secret(Err(PlatformError::from_code(ERR_SEC_AUTH_FAILED)))
+        .expect_err("other errors are preserved");
+    assert!(denied.to_string().contains("denied"));
+    assert_eq!(
+        denied
+            .source()
+            .and_then(|cause| cause.downcast_ref::<PlatformError>())
+            .map(|error| error.code()),
+        Some(ERR_SEC_AUTH_FAILED)
+    );
+}
+
+#[test]
+fn delete_accepts_missing_item_and_keeps_other_errors() {
+    assert!(
+        deleted_result(Err(PlatformError::from_code(ERR_SEC_ITEM_NOT_FOUND))).is_ok(),
+        "deleting a missing item succeeds"
+    );
+    assert!(deleted_result(Ok(())).is_ok());
+
+    let unavailable = deleted_result(Err(PlatformError::from_code(
+        ERR_SEC_INTERACTION_NOT_ALLOWED,
+    )))
+    .expect_err("other errors are preserved");
+    assert!(unavailable.to_string().contains("unavailable"));
+    assert_eq!(
+        unavailable
+            .source()
+            .and_then(|cause| cause.downcast_ref::<PlatformError>())
+            .map(|error| error.code()),
+        Some(ERR_SEC_INTERACTION_NOT_ALLOWED)
+    );
+}
+
+#[test]
+fn delete_all_attempts_every_key_and_returns_first_error() {
+    let keys = [
+        CredentialKey::new(ProviderId::new("first"), CredentialKind::SessionCookie),
+        CredentialKey::new(ProviderId::new("second"), CredentialKind::SessionCookie),
+    ];
+    let mut seen = Vec::new();
+    let result = delete_all(keys, |key| {
+        seen.push(key.provider.as_str().to_owned());
+        if key.provider.as_str() == "first" {
+            Err(CredentialError::denied(std::io::Error::other(
+                "first failure",
+            )))
+        } else {
+            Err(CredentialError::unavailable(std::io::Error::other(
+                "second failure",
+            )))
+        }
+    });
+    assert_eq!(
+        seen,
+        vec!["first".to_owned(), "second".to_owned()],
+        "every key is attempted"
+    );
+    let error = result.expect_err("the first error is returned");
+    assert!(error.to_string().contains("denied"));
+    assert!(error.to_string().contains("first failure"));
 }

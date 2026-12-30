@@ -15,6 +15,9 @@ pub enum CredentialKind {
 }
 
 impl CredentialKind {
+    /// Every known credential kind, used by provider-wide deletion.
+    pub const ALL: [Self; 1] = [Self::SessionCookie];
+
     /// Returns the stable suffix used in the `Keychain` account name.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -147,6 +150,7 @@ mod tests {
     fn credential_key_builds_the_store_account_name() {
         let key = CredentialKey::new(ProviderId::new("deezer"), CredentialKind::SessionCookie);
         assert_eq!(key.account(), "deezer.session_cookie");
+        assert_eq!(CredentialKind::ALL, [CredentialKind::SessionCookie]);
     }
 
     #[test]
