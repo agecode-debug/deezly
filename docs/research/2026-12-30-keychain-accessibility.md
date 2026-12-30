@@ -2,7 +2,7 @@
 
 - Research date: 2026-12-30
 - Question: Can the `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` attribute required by ADR 0007 and the M3 plan be applied to a generic-password item in the macOS login `Keychain` from `security-framework` 3.7.0, or with a narrow CoreFoundation call?
-- Used for: ADR 0007 (re-examination condition), M3 increment 2 (`deezly-keychain`), open decision M3-R5, `docs/verification/m3-keychain-checklist.md`
+- Used for: ADR 0007 (re-examination condition), M3 increment 2 (`deezly-keychain`), decision M3-R5 (resolved: option 1), `docs/verification/m3-keychain-checklist.md`
 - Rule: R2, R3, R6. Isolated prototype under `/tmp` (not committed, deleted at session end); no real credential, no network request.
 
 ## Environment
@@ -55,4 +55,5 @@ Service `app.deezly.music.credentials.spike`; each item deleted after observatio
 - ADR 0007's re-examination condition ("cannot set the required accessibility class") is met. Under R3/R7 the gap is recorded, not silently accepted: decision **M3-R5** is submitted to the maintainer with two options:
   1. **Recommended**: accept the documented behaviour for M3 (local, non-synchronised login-keychain item with crate default protection; no iCloud sync; readable while the login keychain is unlocked) and re-examine at packaging (ADR 0013) when a signed app with the data protection keychain entitlement can enforce `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
   2. Block production use of the Keychain store until a signed build with the data protection keychain entitlement can be verified; keep the store behind the `testing` fake in the meantime.
+- **Resolution (2026-12-30)**: maintainer answer « Je valide continue » accepted option 1 — the documented local, non-synchronised login-keychain behaviour is accepted for M3 and will be re-examined at packaging (ADR 0013) with a signed data protection keychain entitlement; option 2 was not chosen.
 - The dated checklist `docs/verification/m3-keychain-checklist.md` records the manual verification of the implemented behaviour.
