@@ -431,6 +431,7 @@ Decisions recorded:
 Done:
 
 - Closure records updated: `ROADMAP.md` 0.2.6 (M2 closed; M3 awaiting validation), `SPEC.md` 0.2.4 (M2 closure recorded, no requirement change), `docs/verification/m2-report.md` (status closed, outcomes M2-R1 and M2-R2, next action), `README.md`, `CHANGELOG.md`, `docs/verification/traceability.md` 1.3, `STATE.md`; M3 plan written (six increments, acceptance criteria, evidence, risks, decisions M3-R1 to M3-R4 with defaults).
+- Closure pull request [#14](https://github.com/agecode-debug/deezly/pull/14) "docs(m3): close M2 and write the M3 plan" (docs only; branch `docs/m3-plan`, commit `5e2611b` plus this evidence record); PR CI run [52726733333](https://github.com/agecode-debug/deezly/actions/runs/52726733333) success on head `5e2611b` (job 1 m 0 s); `pr-title` and `dco` pass.
 - No product code, no network request, no secret.
 
 Next action: the maintainer answers M3-R1 to M3-R4 (defaults in the M3 plan) and validates the M3 plan; after validation, execute M3 increment 1 (local library provider and store schema version 2) on a `feat/` branch. The live Deezer verification gate (increment 3) needs the maintainer's paid account and their own terminal run (M3-R2).
