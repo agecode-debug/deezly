@@ -6,7 +6,10 @@ use deezly_domain::ids::{PlaylistId, TrackId};
 use deezly_domain::model::RepeatMode;
 use deezly_domain::playlist::PlaylistRuleError;
 use deezly_domain::snapshot::{QUEUE_SNAPSHOT_VERSION, QueueItem, QueueSnapshot, SnapshotError};
-use deezly_domain::store::{LocalPlaylistStore, QueueSnapshotStore, StoreError};
+use deezly_domain::store::{
+    IndexedTrack, LibraryFolder, LibraryIndex, LocalFavouritesStore, LocalPlaylistStore,
+    QueueSnapshotStore, StoreError,
+};
 use rusqlite::Connection;
 
 use crate::store::SqliteStore;
@@ -112,7 +115,14 @@ async fn file_store_applies_pragmas_schema_and_mode() {
     );
     assert_eq!(
         table_names(&store).await,
-        ["local_playlist_tracks", "local_playlists", "queue_snapshot"]
+        [
+            "library_folders",
+            "library_tracks",
+            "local_favourites",
+            "local_playlist_tracks",
+            "local_playlists",
+            "queue_snapshot",
+        ]
     );
 }
 
@@ -123,10 +133,20 @@ async fn memory_store_applies_pragmas_and_schema() {
     assert_eq!(pragma_value(&store, "foreign_keys").await, "1");
     assert_eq!(pragma_value(&store, "synchronous").await, "1");
     assert_eq!(pragma_value(&store, "busy_timeout").await, "5000");
-    assert_eq!(scalar_i64(&store, "PRAGMA user_version").await, 1);
+    assert_eq!(
+        scalar_i64(&store, "PRAGMA user_version").await,
+        i64::from(SCHEMA_VERSION)
+    );
     assert_eq!(
         table_names(&store).await,
-        ["local_playlist_tracks", "local_playlists", "queue_snapshot"]
+        [
+            "library_folders",
+            "library_tracks",
+            "local_favourites",
+            "local_playlist_tracks",
+            "local_playlists",
+            "queue_snapshot",
+        ]
     );
 }
 
@@ -463,7 +483,7 @@ async fn newer_schema_is_refused_without_touching_the_file() {
     {
         let connection = Connection::open(&path).unwrap();
         connection
-            .execute_batch("CREATE TABLE marker (value TEXT); PRAGMA user_version = 2;")
+            .execute_batch("CREATE TABLE marker (value TEXT); PRAGMA user_version = 3;")
             .unwrap();
     }
     let bytes_before = fs::read(&path).unwrap();
@@ -472,8 +492,8 @@ async fn newer_schema_is_refused_without_touching_the_file() {
     assert!(matches!(
         error,
         StoreError::NewerSchema {
-            found: 2,
-            supported: 1
+            found: 3,
+            supported: 2
         }
     ));
     assert_eq!(fs::read(&path).unwrap(), bytes_before);
@@ -507,6 +527,304 @@ async fn reopened_file_keeps_playlists_after_worker_is_joined() {
     assert_eq!(listed[0].track_count, Some(1));
     assert_eq!(
         opened.store.playlist_track_ids(&playlist_id).await.unwrap(),
+        [TrackId::new("t1")]
+    );
+}
+
+fn sample_folder(id: &str, display_path: &str, added_at: i64) -> LibraryFolder {
+    LibraryFolder {
+        id: id.to_owned(),
+        bookmark: Vec::new(),
+        display_path: display_path.to_owned(),
+        added_at,
+    }
+}
+
+fn sample_indexed(id: &str, folder_id: &str, relative_path: &str) -> IndexedTrack {
+    IndexedTrack {
+        id: TrackId::new(id),
+        folder_id: folder_id.to_owned(),
+        relative_path: relative_path.to_owned(),
+        title: "Title".to_owned(),
+        artist: "Artist".to_owned(),
+        album: Some("Album".to_owned()),
+        track_number: Some(3),
+        disc_number: Some(2),
+        year: Some(2024),
+        genre: Some("Electronic".to_owned()),
+        duration_ms: Some(123_456),
+        codec: "flac".to_owned(),
+        sample_rate_hz: Some(44_100),
+        bit_depth: Some(24),
+        channels: Some(2),
+        file_size: 9_876_543,
+        modified_at: 1_700_000_000,
+    }
+}
+
+#[tokio::test]
+async fn v1_database_migrates_to_v2_preserving_data() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(DATABASE_FILE_NAME);
+    let snapshot = sample_snapshot();
+    let document = serde_json::to_string(&snapshot).unwrap();
+    {
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(include_str!("migrations/0001_initial.sql"))
+            .unwrap();
+        connection
+            .execute_batch("PRAGMA user_version = 1;")
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO local_playlists (id, name, created_at, updated_at) \
+                 VALUES ('legacy', 'Legacy', 1, 1)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO local_playlist_tracks (playlist_id, track_id, position) \
+                 VALUES ('legacy', 't1', 0)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO queue_snapshot (id, document, updated_at) VALUES (1, ?1, 1)",
+                [document],
+            )
+            .unwrap();
+    }
+
+    let opened = SqliteStore::open(&path).unwrap();
+    assert!(opened.quarantined.is_none());
+    let store = opened.store;
+    assert_eq!(
+        scalar_i64(&store, "PRAGMA user_version").await,
+        i64::from(SCHEMA_VERSION)
+    );
+    assert_eq!(
+        table_names(&store).await,
+        [
+            "library_folders",
+            "library_tracks",
+            "local_favourites",
+            "local_playlist_tracks",
+            "local_playlists",
+            "queue_snapshot",
+        ]
+    );
+    let playlists = store.list_playlists().await.unwrap();
+    assert_eq!(playlists.len(), 1);
+    assert_eq!(playlists[0].id, PlaylistId::new("legacy"));
+    assert_eq!(playlists[0].title, "Legacy");
+    assert_eq!(playlists[0].track_count, Some(1));
+    assert_eq!(
+        store.playlist_track_ids(&playlists[0].id).await.unwrap(),
+        [TrackId::new("t1")]
+    );
+    assert_eq!(store.load_queue_snapshot().await.unwrap(), Some(snapshot));
+    assert_eq!(
+        store.list_folders().await.unwrap(),
+        Vec::<LibraryFolder>::new()
+    );
+    assert_eq!(
+        store.list_tracks().await.unwrap(),
+        Vec::<IndexedTrack>::new()
+    );
+    assert_eq!(
+        store.list_local_favourites().await.unwrap(),
+        Vec::<TrackId>::new()
+    );
+}
+
+#[tokio::test]
+async fn library_index_crud_replaces_and_cascades() {
+    let store = opened_memory();
+    let folder = sample_folder("local-folder-1", "/Music/One", 100);
+    store.upsert_folder(&folder).await.unwrap();
+    let second = sample_folder("local-folder-2", "/Music/Two", 200);
+    store.upsert_folder(&second).await.unwrap();
+    let listed = store.list_folders().await.unwrap();
+    assert_eq!(listed, vec![folder.clone(), second.clone()]);
+
+    let mut updated = sample_folder("local-folder-1", "/Music/One Renamed", 999);
+    updated.bookmark = vec![1, 2, 3];
+    store.upsert_folder(&updated).await.unwrap();
+    let listed = store.list_folders().await.unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0].display_path, "/Music/One Renamed");
+    assert_eq!(listed[0].bookmark, vec![1, 2, 3]);
+    assert_eq!(listed[0].added_at, 100);
+
+    let first = sample_indexed("local-track-1", "local-folder-1", "a.flac");
+    let nested = sample_indexed("local-track-2", "local-folder-1", "sub/b.mp3");
+    let tracks = vec![first.clone(), nested.clone()];
+    store
+        .replace_folder_tracks("local-folder-1", &tracks)
+        .await
+        .unwrap();
+    assert_eq!(store.list_tracks().await.unwrap(), tracks);
+
+    let mut minimal = sample_indexed("local-track-3", "local-folder-1", "c.wav");
+    minimal.album = None;
+    minimal.track_number = None;
+    minimal.disc_number = None;
+    minimal.year = None;
+    minimal.genre = None;
+    minimal.duration_ms = None;
+    minimal.sample_rate_hz = None;
+    minimal.bit_depth = None;
+    minimal.channels = None;
+    store
+        .replace_folder_tracks("local-folder-1", std::slice::from_ref(&minimal))
+        .await
+        .unwrap();
+    assert_eq!(store.list_tracks().await.unwrap(), vec![minimal]);
+
+    store.remove_folder("local-folder-1").await.unwrap();
+    assert_eq!(
+        store.list_tracks().await.unwrap(),
+        Vec::<IndexedTrack>::new()
+    );
+    assert_eq!(store.list_folders().await.unwrap(), vec![second]);
+    assert!(matches!(
+        store.remove_folder("local-folder-1").await,
+        Err(StoreError::NotFound(_))
+    ));
+}
+
+#[tokio::test]
+async fn library_index_rejects_invalid_inputs() {
+    let store = opened_memory();
+    assert!(matches!(
+        store.upsert_folder(&sample_folder("  ", "/Music", 1)).await,
+        Err(StoreError::InvalidData(_))
+    ));
+    let missing = sample_indexed("local-track-1", "missing", "a.flac");
+    assert!(matches!(
+        store
+            .replace_folder_tracks("missing", std::slice::from_ref(&missing))
+            .await,
+        Err(StoreError::NotFound(_))
+    ));
+    store
+        .upsert_folder(&sample_folder("f1", "/Music", 1))
+        .await
+        .unwrap();
+    let foreign = sample_indexed("local-track-1", "other", "a.flac");
+    assert!(matches!(
+        store
+            .replace_folder_tracks("f1", std::slice::from_ref(&foreign))
+            .await,
+        Err(StoreError::InvalidData(_))
+    ));
+    for bad_path in ["/absolute.flac", "../escape.flac", "a/../b.flac", "", "."] {
+        let bad = sample_indexed("local-track-1", "f1", bad_path);
+        assert!(
+            matches!(
+                store
+                    .replace_folder_tracks("f1", std::slice::from_ref(&bad))
+                    .await,
+                Err(StoreError::InvalidData(_))
+            ),
+            "path {bad_path:?}"
+        );
+    }
+    assert_eq!(
+        store.list_tracks().await.unwrap(),
+        Vec::<IndexedTrack>::new()
+    );
+}
+
+#[tokio::test]
+async fn local_favourites_round_trip_and_order() {
+    let store = opened_memory();
+    assert_eq!(
+        store.list_local_favourites().await.unwrap(),
+        Vec::<TrackId>::new()
+    );
+    let a = TrackId::new("local-track-a");
+    let b = TrackId::new("local-track-b");
+    store.set_local_favourite(&a, true).await.unwrap();
+    store.set_local_favourite(&a, true).await.unwrap();
+    store.set_local_favourite(&b, true).await.unwrap();
+    assert_eq!(
+        store.list_local_favourites().await.unwrap(),
+        [a.clone(), b.clone()]
+    );
+    assert!(store.is_local_favourite(&a).await.unwrap());
+    assert!(
+        !store
+            .is_local_favourite(&TrackId::new("missing"))
+            .await
+            .unwrap()
+    );
+    store.set_local_favourite(&a, false).await.unwrap();
+    assert!(!store.is_local_favourite(&a).await.unwrap());
+    assert_eq!(store.list_local_favourites().await.unwrap(), [b]);
+    store
+        .set_local_favourite(&TrackId::new("missing"), false)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn library_write_failure_rolls_back_and_connection_stays_usable() {
+    let store = opened_memory();
+    let folder = sample_folder("f1", "/Music", 1);
+    store.upsert_folder(&folder).await.unwrap();
+    let track = sample_indexed("t1", "f1", "a.flac");
+    store
+        .replace_folder_tracks("f1", std::slice::from_ref(&track))
+        .await
+        .unwrap();
+    store
+        .with_connection(|connection| {
+            connection
+                .execute_batch("PRAGMA query_only = ON")
+                .map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        store.replace_folder_tracks("f1", &[]).await,
+        Err(StoreError::Backend(_))
+    ));
+    assert!(matches!(
+        store.set_local_favourite(&TrackId::new("t1"), true).await,
+        Err(StoreError::Backend(_))
+    ));
+    assert!(matches!(
+        store.upsert_folder(&sample_folder("f2", "/Other", 2)).await,
+        Err(StoreError::Backend(_))
+    ));
+    assert_eq!(store.list_tracks().await.unwrap(), vec![track]);
+    assert_eq!(
+        store.list_local_favourites().await.unwrap(),
+        Vec::<TrackId>::new()
+    );
+    assert_eq!(store.list_folders().await.unwrap(), vec![folder]);
+
+    store
+        .with_connection(|connection| {
+            connection
+                .execute_batch("PRAGMA query_only = OFF")
+                .map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    store
+        .set_local_favourite(&TrackId::new("t1"), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.list_local_favourites().await.unwrap(),
         [TrackId::new("t1")]
     );
 }

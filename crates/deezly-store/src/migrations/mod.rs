@@ -14,14 +14,20 @@ pub(crate) struct Migration {
 }
 
 /// Schema version supported by this build.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Ordered migration list; never edit an entry already released.
 #[expect(
     clippy::redundant_pub_crate,
     reason = "crate-internal item in a private module; pub would trip unreachable_pub"
 )]
-pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: include_str!("0001_initial.sql"),
-}];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: include_str!("0001_initial.sql"),
+    },
+    Migration {
+        version: 2,
+        sql: include_str!("0002_local_library.sql"),
+    },
+];

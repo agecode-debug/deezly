@@ -1,0 +1,1 @@
+Fixture folder notes: ignored by the local provider.

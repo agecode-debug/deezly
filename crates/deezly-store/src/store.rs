@@ -3,7 +3,7 @@
 use std::fmt;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -12,7 +12,10 @@ use deezly_domain::ids::{PlaylistId, TrackId};
 use deezly_domain::model::Playlist;
 use deezly_domain::playlist::{self, PlaylistRuleError};
 use deezly_domain::snapshot::QueueSnapshot;
-use deezly_domain::store::{LocalPlaylistStore, QueueSnapshotStore, StoreError};
+use deezly_domain::store::{
+    IndexedTrack, LibraryFolder, LibraryIndex, LocalFavouritesStore, LocalPlaylistStore,
+    QueueSnapshotStore, StoreError,
+};
 use directories::BaseDirs;
 use rusqlite::{Connection, ErrorCode, Transaction, params};
 use uuid::Uuid;
@@ -358,6 +361,256 @@ impl QueueSnapshotStore for SqliteStore {
     }
 }
 
+#[async_trait]
+impl LibraryIndex for SqliteStore {
+    async fn list_folders(&self) -> Result<Vec<LibraryFolder>, StoreError> {
+        self.submit(|connection| {
+            let mut statement = connection
+                .prepare(
+                    "SELECT id, bookmark, display_path, added_at FROM library_folders \
+                     ORDER BY added_at ASC, rowid ASC",
+                )
+                .map_err(StoreError::backend)?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok(LibraryFolder {
+                        id: row.get(0)?,
+                        bookmark: row.get(1)?,
+                        display_path: row.get(2)?,
+                        added_at: row.get(3)?,
+                    })
+                })
+                .map_err(StoreError::backend)?;
+            let mut folders = Vec::new();
+            for row in rows {
+                folders.push(row.map_err(StoreError::backend)?);
+            }
+            Ok(folders)
+        })
+        .await
+    }
+
+    async fn upsert_folder(&self, folder: &LibraryFolder) -> Result<(), StoreError> {
+        if folder.id.trim().is_empty() {
+            return Err(StoreError::InvalidData(
+                "library folder id is empty".to_owned(),
+            ));
+        }
+        let id = folder.id.clone();
+        let bookmark = folder.bookmark.clone();
+        let display_path = folder.display_path.clone();
+        let added_at = folder.added_at;
+        self.submit(move |connection| {
+            connection
+                .execute(
+                    "INSERT INTO library_folders (id, bookmark, display_path, added_at) \
+                     VALUES (?1, ?2, ?3, ?4) \
+                     ON CONFLICT(id) DO UPDATE SET \
+                     bookmark = excluded.bookmark, display_path = excluded.display_path",
+                    params![id, bookmark, display_path, added_at],
+                )
+                .map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn remove_folder(&self, folder_id: &str) -> Result<(), StoreError> {
+        let folder_id = folder_id.to_owned();
+        self.submit(move |connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            let deleted = transaction
+                .execute(
+                    "DELETE FROM library_folders WHERE id = ?1",
+                    params![folder_id],
+                )
+                .map_err(StoreError::backend)?;
+            if deleted == 0 {
+                return Err(StoreError::NotFound(format!("library folder {folder_id}")));
+            }
+            transaction.commit().map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn replace_folder_tracks(
+        &self,
+        folder_id: &str,
+        tracks: &[IndexedTrack],
+    ) -> Result<(), StoreError> {
+        let folder_id = folder_id.to_owned();
+        let tracks = tracks.to_vec();
+        self.submit(move |connection| {
+            for track in &tracks {
+                if track.folder_id != folder_id {
+                    return Err(StoreError::InvalidData(format!(
+                        "track {} does not belong to folder {folder_id}",
+                        track.id
+                    )));
+                }
+                validate_relative_path(&track.relative_path)?;
+            }
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            ensure_folder_exists(&transaction, &folder_id)?;
+            transaction
+                .execute(
+                    "DELETE FROM library_tracks WHERE folder_id = ?1",
+                    params![folder_id],
+                )
+                .map_err(StoreError::backend)?;
+            {
+                let mut insert = transaction
+                    .prepare(
+                        "INSERT INTO library_tracks (id, folder_id, relative_path, title, \
+                         artist, album, track_number, disc_number, year, genre, duration_ms, \
+                         codec, sample_rate_hz, bit_depth, channels, file_size, modified_at) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, \
+                         ?14, ?15, ?16, ?17)",
+                    )
+                    .map_err(StoreError::backend)?;
+                for track in &tracks {
+                    insert
+                        .execute(params![
+                            track.id.as_str(),
+                            track.folder_id.as_str(),
+                            track.relative_path.as_str(),
+                            track.title.as_str(),
+                            track.artist.as_str(),
+                            track.album.as_deref(),
+                            optional_u32_to_i64(track.track_number),
+                            optional_u32_to_i64(track.disc_number),
+                            track.year.map(i64::from),
+                            track.genre.as_deref(),
+                            optional_u64_to_i64(track.duration_ms)?,
+                            track.codec.as_str(),
+                            optional_u32_to_i64(track.sample_rate_hz),
+                            track.bit_depth.map(i64::from),
+                            track.channels.map(i64::from),
+                            u64_to_i64(track.file_size)?,
+                            track.modified_at,
+                        ])
+                        .map_err(StoreError::backend)?;
+                }
+            }
+            transaction.commit().map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn list_tracks(&self) -> Result<Vec<IndexedTrack>, StoreError> {
+        self.submit(|connection| {
+            let mut statement = connection
+                .prepare(
+                    "SELECT id, folder_id, relative_path, title, artist, album, track_number, \
+                     disc_number, year, genre, duration_ms, codec, sample_rate_hz, bit_depth, \
+                     channels, file_size, modified_at FROM library_tracks \
+                     ORDER BY folder_id ASC, relative_path ASC, id ASC",
+                )
+                .map_err(StoreError::backend)?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok(RawIndexedTrack {
+                        id: row.get(0)?,
+                        folder_id: row.get(1)?,
+                        relative_path: row.get(2)?,
+                        title: row.get(3)?,
+                        artist: row.get(4)?,
+                        album: row.get(5)?,
+                        track_number: row.get(6)?,
+                        disc_number: row.get(7)?,
+                        year: row.get(8)?,
+                        genre: row.get(9)?,
+                        duration_ms: row.get(10)?,
+                        codec: row.get(11)?,
+                        sample_rate_hz: row.get(12)?,
+                        bit_depth: row.get(13)?,
+                        channels: row.get(14)?,
+                        file_size: row.get(15)?,
+                        modified_at: row.get(16)?,
+                    })
+                })
+                .map_err(StoreError::backend)?;
+            let mut tracks = Vec::new();
+            for row in rows {
+                let raw = row.map_err(StoreError::backend)?;
+                tracks.push(raw.into_indexed()?);
+            }
+            Ok(tracks)
+        })
+        .await
+    }
+}
+
+#[async_trait]
+impl LocalFavouritesStore for SqliteStore {
+    async fn list_local_favourites(&self) -> Result<Vec<TrackId>, StoreError> {
+        self.submit(|connection| {
+            let mut statement = connection
+                .prepare(
+                    "SELECT track_id FROM local_favourites \
+                     ORDER BY added_at ASC, rowid ASC",
+                )
+                .map_err(StoreError::backend)?;
+            let rows = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(StoreError::backend)?;
+            let mut favourites = Vec::new();
+            for row in rows {
+                favourites.push(TrackId::new(row.map_err(StoreError::backend)?));
+            }
+            Ok(favourites)
+        })
+        .await
+    }
+
+    async fn set_local_favourite(
+        &self,
+        track_id: &TrackId,
+        favourite: bool,
+    ) -> Result<(), StoreError> {
+        let track_id = track_id.clone();
+        self.submit(move |connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            if favourite {
+                transaction
+                    .execute(
+                        "INSERT INTO local_favourites (track_id, added_at) VALUES (?1, ?2) \
+                         ON CONFLICT(track_id) DO NOTHING",
+                        params![track_id.as_str(), now_unix_seconds_i64()],
+                    )
+                    .map_err(StoreError::backend)?;
+            } else {
+                transaction
+                    .execute(
+                        "DELETE FROM local_favourites WHERE track_id = ?1",
+                        params![track_id.as_str()],
+                    )
+                    .map_err(StoreError::backend)?;
+            }
+            transaction.commit().map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn is_local_favourite(&self, track_id: &TrackId) -> Result<bool, StoreError> {
+        let track_id = track_id.clone();
+        self.submit(move |connection| {
+            let exists: i64 = connection
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM local_favourites WHERE track_id = ?1)",
+                    params![track_id.as_str()],
+                    |row| row.get(0),
+                )
+                .map_err(StoreError::backend)?;
+            Ok(exists != 0)
+        })
+        .await
+    }
+}
+
 enum OpenFailure {
     Corrupt,
     NewerSchema { found: u32, supported: u32 },
@@ -652,6 +905,127 @@ fn write_tracks(
 fn track_count_from_i64(count: i64) -> Result<u32, StoreError> {
     u32::try_from(count)
         .map_err(|_| StoreError::InvalidData(format!("invalid track count {count}")))
+}
+
+struct RawIndexedTrack {
+    id: String,
+    folder_id: String,
+    relative_path: String,
+    title: String,
+    artist: String,
+    album: Option<String>,
+    track_number: Option<i64>,
+    disc_number: Option<i64>,
+    year: Option<i64>,
+    genre: Option<String>,
+    duration_ms: Option<i64>,
+    codec: String,
+    sample_rate_hz: Option<i64>,
+    bit_depth: Option<i64>,
+    channels: Option<i64>,
+    file_size: i64,
+    modified_at: i64,
+}
+
+impl RawIndexedTrack {
+    fn into_indexed(self) -> Result<IndexedTrack, StoreError> {
+        Ok(IndexedTrack {
+            id: TrackId::new(self.id),
+            folder_id: self.folder_id,
+            relative_path: self.relative_path,
+            title: self.title,
+            artist: self.artist,
+            album: self.album,
+            track_number: optional_i64_to_u32(self.track_number)?,
+            disc_number: optional_i64_to_u32(self.disc_number)?,
+            year: optional_i64_to_u16(self.year)?,
+            genre: self.genre,
+            duration_ms: optional_i64_to_u64(self.duration_ms)?,
+            codec: self.codec,
+            sample_rate_hz: optional_i64_to_u32(self.sample_rate_hz)?,
+            bit_depth: optional_i64_to_u8(self.bit_depth)?,
+            channels: optional_i64_to_u8(self.channels)?,
+            file_size: i64_to_u64(self.file_size)?,
+            modified_at: self.modified_at,
+        })
+    }
+}
+
+fn validate_relative_path(path: &str) -> Result<(), StoreError> {
+    let parsed = Path::new(path);
+    let valid = !path.is_empty()
+        && !path.contains('\0')
+        && !parsed.is_absolute()
+        && parsed
+            .components()
+            .all(|component| matches!(component, Component::Normal(_)));
+    if valid {
+        Ok(())
+    } else {
+        Err(StoreError::InvalidData(format!(
+            "invalid relative path {path:?}"
+        )))
+    }
+}
+
+fn ensure_folder_exists(connection: &Connection, folder_id: &str) -> Result<(), StoreError> {
+    let exists: i64 = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM library_folders WHERE id = ?1)",
+            params![folder_id],
+            |row| row.get(0),
+        )
+        .map_err(StoreError::backend)?;
+    if exists == 0 {
+        return Err(StoreError::NotFound(format!("library folder {folder_id}")));
+    }
+    Ok(())
+}
+
+fn u64_to_i64(value: u64) -> Result<i64, StoreError> {
+    i64::try_from(value)
+        .map_err(|_| StoreError::InvalidData(format!("value {value} exceeds the supported range")))
+}
+
+fn optional_u64_to_i64(value: Option<u64>) -> Result<Option<i64>, StoreError> {
+    value.map(u64_to_i64).transpose()
+}
+
+fn optional_u32_to_i64(value: Option<u32>) -> Option<i64> {
+    value.map(i64::from)
+}
+
+fn i64_to_u64(value: i64) -> Result<u64, StoreError> {
+    u64::try_from(value).map_err(|_| StoreError::InvalidData(format!("invalid count {value}")))
+}
+
+fn optional_i64_to_u64(value: Option<i64>) -> Result<Option<u64>, StoreError> {
+    value.map(i64_to_u64).transpose()
+}
+
+fn optional_i64_to_u32(value: Option<i64>) -> Result<Option<u32>, StoreError> {
+    value
+        .map(|raw| {
+            u32::try_from(raw).map_err(|_| StoreError::InvalidData(format!("invalid count {raw}")))
+        })
+        .transpose()
+}
+
+fn optional_i64_to_u16(value: Option<i64>) -> Result<Option<u16>, StoreError> {
+    value
+        .map(|raw| {
+            u16::try_from(raw).map_err(|_| StoreError::InvalidData(format!("invalid year {raw}")))
+        })
+        .transpose()
+}
+
+fn optional_i64_to_u8(value: Option<i64>) -> Result<Option<u8>, StoreError> {
+    value
+        .map(|raw| {
+            u8::try_from(raw)
+                .map_err(|_| StoreError::InvalidData(format!("invalid audio property {raw}")))
+        })
+        .transpose()
 }
 
 fn now_unix_seconds() -> u64 {
