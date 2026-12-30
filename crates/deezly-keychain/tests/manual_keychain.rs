@@ -23,7 +23,7 @@ use deezly_keychain::{KEYCHAIN_SERVICE, KeychainCredentialStore};
 
 const SYNTHETIC_SECRET_ONE: &[u8] = b"deezly-keychain-checklist-synthetic-0001";
 const SYNTHETIC_SECRET_TWO: &[u8] = b"deezly-keychain-checklist-synthetic-0002";
-const CHILD_ENV: &str = "DEEZLY_KEYCHAIN_MANUAL_CHILD_SECRET";
+const CHILD_ENV: &str = "DEEZLY_KEYCHAIN_MANUAL_CHILD";
 
 fn manual_key() -> CredentialKey {
     CredentialKey::new(
@@ -74,10 +74,7 @@ fn manual_keychain_round_trip() {
 
     let child = Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", "manual_keychain_child_load"])
-        .env(
-            CHILD_ENV,
-            String::from_utf8_lossy(SYNTHETIC_SECRET_ONE).as_ref(),
-        )
+        .env(CHILD_ENV, "1")
         .output()
         .unwrap();
     assert!(
@@ -128,13 +125,14 @@ fn manual_keychain_round_trip() {
 #[test]
 #[ignore = "helper run by manual_keychain_round_trip in a child process"]
 fn manual_keychain_child_load() {
-    let Some(expected) = std::env::var_os(CHILD_ENV) else {
-        return;
-    };
+    assert!(
+        std::env::var_os(CHILD_ENV).is_some(),
+        "helper test; run manual_keychain_round_trip instead"
+    );
     let store = KeychainCredentialStore::new();
     let loaded = store
         .load(&manual_key())
         .unwrap()
         .expect("persisted item loads in a new process");
-    assert_eq!(loaded.expose(), expected.as_encoded_bytes());
+    assert_eq!(loaded.expose(), SYNTHETIC_SECRET_ONE);
 }

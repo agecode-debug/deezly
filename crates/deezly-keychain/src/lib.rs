@@ -42,8 +42,6 @@ mod tests;
 /// Service name of every credential item in the macOS `Keychain` (ADR 0007).
 pub const KEYCHAIN_SERVICE: &str = "app.deezly.music.credentials";
 
-const CREDENTIAL_KINDS: [CredentialKind; 1] = [CredentialKind::SessionCookie];
-
 // Status codes from the macOS SDK `SecBase.h` (Security.framework); the
 // `security-framework` crate exposes only some of them as constants.
 const ERR_SEC_USER_CANCELED: i32 = -128;
@@ -71,35 +69,51 @@ impl CredentialStore for KeychainCredentialStore {
     }
 
     fn load(&self, key: &CredentialKey) -> Result<Option<SecretBytes>, CredentialError> {
-        match generic_password(options(key)) {
-            Ok(bytes) => Ok(Some(SecretBytes::new(bytes))),
-            Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
-            Err(error) => Err(map_platform_error(error)),
-        }
+        loaded_secret(generic_password(options(key)))
     }
 
     fn delete(&self, key: &CredentialKey) -> Result<(), CredentialError> {
-        match delete_generic_password_options(options(key)) {
-            Ok(()) => Ok(()),
-            Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
-            Err(error) => Err(map_platform_error(error)),
-        }
+        deleted_result(delete_generic_password_options(options(key)))
     }
 
     fn delete_provider(&self, provider: &ProviderId) -> Result<(), CredentialError> {
-        // Known credential kinds for a provider (only `SessionCookie` in v1).
-        // Every kind is attempted; the first error is returned after the loop.
-        let mut first_error = None;
-        for kind in CREDENTIAL_KINDS {
-            let key = CredentialKey::new(provider.clone(), kind);
-            if let Err(error) = self.delete(&key)
-                && first_error.is_none()
-            {
-                first_error = Some(error);
-            }
-        }
-        first_error.map_or(Ok(()), Err)
+        let keys = CredentialKind::ALL.map(|kind| CredentialKey::new(provider.clone(), kind));
+        delete_all(keys, |key| self.delete(key))
     }
+}
+
+fn loaded_secret(
+    result: Result<Vec<u8>, PlatformError>,
+) -> Result<Option<SecretBytes>, CredentialError> {
+    match result {
+        Ok(bytes) => Ok(Some(SecretBytes::new(bytes))),
+        Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
+        Err(error) => Err(map_platform_error(error)),
+    }
+}
+
+fn deleted_result(result: Result<(), PlatformError>) -> Result<(), CredentialError> {
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
+        Err(error) => Err(map_platform_error(error)),
+    }
+}
+
+// Every key is attempted (best-effort sign-out); the first error is returned.
+fn delete_all(
+    keys: impl IntoIterator<Item = CredentialKey>,
+    mut delete: impl FnMut(&CredentialKey) -> Result<(), CredentialError>,
+) -> Result<(), CredentialError> {
+    let mut first_error = None;
+    for key in keys {
+        if let Err(error) = delete(&key)
+            && first_error.is_none()
+        {
+            first_error = Some(error);
+        }
+    }
+    first_error.map_or(Ok(()), Err)
 }
 
 fn options(key: &CredentialKey) -> PasswordOptions {

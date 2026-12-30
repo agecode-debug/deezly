@@ -40,7 +40,7 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; fini
 ```
 
 - After the run: `security find-generic-password` exits 44; no leftover item in the login `Keychain`.
-- Automated suite for the same increment: `deezly-keychain tests::{memory_store_round_trips_overwrites_and_deletes_secrets, memory_delete_provider_removes_only_that_provider, memory_store_debug_redacts_stored_secrets, keychain_errors_map_to_closed_kinds_with_platform_cause, keychain_store_is_constructible_without_touching_the_keychain}` (117 passed, 2 ignored manual tests skipped in CI).
+- Automated suite for the same increment: `deezly-keychain tests::{memory_store_round_trips_overwrites_and_deletes_secrets, memory_delete_provider_removes_only_that_provider, memory_store_debug_redacts_stored_secrets, keychain_errors_map_to_closed_kinds_with_platform_cause, load_converts_missing_item_to_none_and_keeps_other_errors, delete_accepts_missing_item_and_keeps_other_errors, delete_all_attempts_every_key_and_returns_first_error}` (119 passed, 2 ignored manual tests skipped in CI).
 
 ## Open decision M3-R5
 
