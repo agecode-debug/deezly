@@ -139,7 +139,9 @@ fn inspect_file(canonical_root: &Path, path: &Path, folder_id: &str) -> EntryOut
     let Ok(relative) = canonical_file.strip_prefix(canonical_root) else {
         return EntryOutcome::Skip;
     };
-    let relative_path = relative.to_string_lossy().into_owned();
+    let Some(relative_path) = relative.to_str().map(str::to_owned) else {
+        return EntryOutcome::Skip;
+    };
     if !is_safe_relative_path(&relative_path) {
         return EntryOutcome::Skip;
     }
@@ -229,20 +231,7 @@ fn read_mp4(path: &Path, options: ParseOptions) -> Option<ParsedAudio> {
         if properties.is_drm_protected() {
             return None;
         }
-        let codec = match properties.codec()? {
-            Mp4Codec::ALAC => "alac",
-            Mp4Codec::AAC => {
-                if matches!(
-                    properties.audio_object_type(),
-                    Some(AudioObjectType::AacLowComplexity)
-                ) {
-                    "aac"
-                } else {
-                    return None;
-                }
-            }
-            _ => return None,
-        };
+        let codec = accepted_m4a_codec(properties.codec()?, properties.audio_object_type())?;
         (
             codec,
             properties.duration(),
@@ -261,6 +250,22 @@ fn read_mp4(path: &Path, options: ParseOptions) -> Option<ParsedAudio> {
         bit_depth,
         channels,
     })
+}
+
+const fn accepted_m4a_codec(
+    codec: Mp4Codec,
+    audio_object_type: Option<AudioObjectType>,
+) -> Option<&'static str> {
+    match codec {
+        Mp4Codec::ALAC => Some("alac"),
+        Mp4Codec::AAC => match audio_object_type {
+            // AAC-LC is supported; a missing object type (no `esds` box) keeps
+            // lofty's AAC fallback. Other object types (HE-AAC, ...) are skipped.
+            Some(AudioObjectType::AacLowComplexity) | None => Some("aac"),
+            Some(_) => None,
+        },
+        _ => None,
+    }
 }
 
 fn read_tagged(path: &Path, extension: &str, options: ParseOptions) -> Option<ParsedAudio> {
@@ -334,4 +339,35 @@ fn now_unix_seconds() -> i64 {
         .map_or(0, |elapsed| {
             i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m4a_codec_accepts_aac_lc_alac_and_unmarked_aac_only() {
+        assert_eq!(accepted_m4a_codec(Mp4Codec::ALAC, None), Some("alac"));
+        assert_eq!(
+            accepted_m4a_codec(Mp4Codec::AAC, Some(AudioObjectType::AacLowComplexity)),
+            Some("aac")
+        );
+        assert_eq!(accepted_m4a_codec(Mp4Codec::AAC, None), Some("aac"));
+        assert_eq!(
+            accepted_m4a_codec(
+                Mp4Codec::AAC,
+                Some(AudioObjectType::SpectralBandReplication)
+            ),
+            None
+        );
+        assert_eq!(
+            accepted_m4a_codec(Mp4Codec::AAC, Some(AudioObjectType::ParametricStereo)),
+            None
+        );
+        assert_eq!(
+            accepted_m4a_codec(Mp4Codec::AAC, Some(AudioObjectType::AacMain)),
+            None
+        );
+        assert_eq!(accepted_m4a_codec(Mp4Codec::MP3, None), None);
+    }
 }
