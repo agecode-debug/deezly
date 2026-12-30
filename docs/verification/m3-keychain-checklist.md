@@ -2,7 +2,7 @@
 
 - Date: 2026-12-30
 - Milestone: M3 (first real providers), increment 2 — Keychain credential store
-- Requirements: REQ-205, REQ-601, NFR-005; ADR 0007; open decision M3-R5
+- Requirements: REQ-205, REQ-601, NFR-005; ADR 0007; decision M3-R5 (option 1)
 - Machine: Mac17,3 (Apple M5), 24 GB RAM, macOS 27.2.1 (26B131), arm64 — reference machine
 - Rule: R6, AGENT.md §10.2. The real `Keychain` cannot run in CI (no interactive login session): automated tests use `MemoryCredentialStore`; this checklist verifies `KeychainCredentialStore` manually on the reference Mac. No real credential is used; the two synthetic values are test fixtures.
 
@@ -26,7 +26,7 @@
 | 7 | Delete a provider (sign-out primitive) | Store again, `delete_provider(provider)` succeeds; `load(key)` returns `Ok(None)`; `delete` on the missing item is `Ok(())` | Pass |
 | 8 | No secret in logs or store files | Run with `DEEZLY_LOG=debug`; log contains 0 occurrences of the synthetic secret; `deezly-keychain` has no filesystem write path; no Application Support directory or SQLite file is created by this test | Pass |
 | 9 | Absence after sign-out | Same as check 7: the Keychain item is absent after `delete_provider`; full sign-out cleanup of account-scoped data arrives with increments 5–6 and M4 (ADR 0007) | Pass for the Keychain item |
-| 10 | Accessibility attribute `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` | Verified against `security-framework` 3.7.0 and SDK headers; see `docs/research/2026-12-30-keychain-accessibility.md` | **Not achievable on the file-based login Keychain without a signing entitlement** (crate `set_access_control` and data protection keychain fail with `errSecMissingEntitlement` -34018; direct `kSecAttrAccessible` is accepted but not stored, as documented in `SecItem.h`). The implemented store uses `set_access_synchronized(Some(false))` (local, non-synchronised item) and the crate default accessibility. Open decision M3-R5 for the maintainer. |
+| 10 | Accessibility attribute `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` | Verified against `security-framework` 3.7.0 and SDK headers; see `docs/research/2026-12-30-keychain-accessibility.md` | **Not achievable on the file-based login Keychain without a signing entitlement** (crate `set_access_control` and data protection keychain fail with `errSecMissingEntitlement` -34018; direct `kSecAttrAccessible` is accepted but not stored, as documented in `SecItem.h`). The implemented store uses `set_access_synchronized(Some(false))` (local, non-synchronised item) and the crate default accessibility. Decision M3-R5: option 1 accepted (maintainer answer « Je valide continue »): local, non-synchronised login-keychain item accepted for M3; re-examine at packaging (ADR 0013). |
 
 ## Run output (trimmed)
 
@@ -42,6 +42,6 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; fini
 - After the run: `security find-generic-password` exits 44; no leftover item in the login `Keychain`.
 - Automated suite for the same increment: `deezly-keychain tests::{memory_store_round_trips_overwrites_and_deletes_secrets, memory_delete_provider_removes_only_that_provider, memory_store_debug_redacts_stored_secrets, keychain_errors_map_to_closed_kinds_with_platform_cause, load_converts_missing_item_to_none_and_keeps_other_errors, delete_accepts_missing_item_and_keeps_other_errors, delete_all_attempts_every_key_and_returns_first_error}` (119 passed, 2 ignored manual tests skipped in CI).
 
-## Open decision M3-R5
+## Decision M3-R5 (resolved)
 
-The accessibility-class gap is submitted to the maintainer (R3, R7) with the options and recommendation in `docs/research/2026-12-30-keychain-accessibility.md`: accept the documented local, non-synchronised login-keychain behaviour for M3 and re-examine at packaging (recommended), or block production use of the real Keychain store until a signed build with the data protection keychain entitlement is available.
+The accessibility-class gap was submitted to the maintainer (R3, R7) with the options and recommendation in `docs/research/2026-12-30-keychain-accessibility.md`. Maintainer answer « Je valide continue » (2026-12-30) accepted option 1: the documented local, non-synchronised login-keychain behaviour is accepted for M3, with re-examination at packaging (ADR 0013) when a signed build with the data protection keychain entitlement can enforce `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`. Option 2 (block production use of the real Keychain store until then) was not chosen.
