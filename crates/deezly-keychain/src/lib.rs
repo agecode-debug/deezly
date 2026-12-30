@@ -4,7 +4,7 @@
 //! with generic-password items in service [`KEYCHAIN_SERVICE`] and account
 //! `<provider>.<kind>` (through [`CredentialKey::account`]). Items are read
 //! and written in the local, non-synchronised keychain store with
-//! `security-framework` 3.7.0. [`MemoryCredentialStore`] (feature `testing`,
+//! `security-framework` 3.7.0. `MemoryCredentialStore` (feature `testing`,
 //! or unit tests) keeps credentials in memory for automated tests.
 //!
 //! # Accessibility attribute
