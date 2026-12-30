@@ -193,7 +193,6 @@ mod tests {
     use super::*;
     use deezly_domain::provider::MusicProvider;
     use deezly_provider_fake::FakeProvider;
-    use deezly_provider_local::FixtureProvider;
 
     fn capabilities_of(provider: &dyn MusicProvider) -> Capabilities {
         provider.capabilities()
@@ -237,8 +236,8 @@ mod tests {
     }
 
     #[test]
-    fn local_fixture_capabilities_hide_account_actions_with_reason() {
-        let capabilities = capabilities_of(&FixtureProvider::new());
+    fn local_capabilities_hide_account_actions_with_reason() {
+        let capabilities = deezly_provider_local::declared_capabilities();
         let state = |action: Action| action_state(&capabilities, action);
         assert_eq!(state(Action::Search), ActionState::Enabled);
         assert_eq!(state(Action::PlayFullTrack), ActionState::Enabled);
@@ -297,14 +296,18 @@ mod tests {
             }
         );
 
-        let local = capabilities_of(&FixtureProvider::new());
-        let local_entitled = visible_qualities(&local, &["local-source"]);
+        let local = deezly_provider_local::declared_capabilities();
+        let local_entitled = visible_qualities(&local, &["local-original"]);
         assert_eq!(local_entitled.len(), 1);
+        assert_eq!(local_entitled[0].quality.id, "local-original");
         assert_eq!(local_entitled[0].state, ActionState::Enabled);
 
         let mut unsupported = local;
         unsupported.audio_quality = Support::Unsupported;
-        assert_eq!(visible_qualities(&unsupported, &["local-source"]).len(), 0);
+        assert_eq!(
+            visible_qualities(&unsupported, &["local-original"]).len(),
+            0
+        );
     }
 
     #[test]

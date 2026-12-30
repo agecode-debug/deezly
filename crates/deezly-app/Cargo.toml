@@ -12,6 +12,7 @@ deezly-provider-fake = { path = "../deezly-provider-fake", version = "0.1.0" }
 deezly-provider-local = { path = "../deezly-provider-local", version = "0.1.0" }
 
 [dev-dependencies]
+deezly-store = { path = "../deezly-store", version = "0.1.0" }
 serde_json.workspace = true
 
 [lints]

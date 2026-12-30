@@ -3,9 +3,10 @@
 //! The store owns one SQLite connection on a dedicated worker thread named
 //! `deezly-store`. Callers submit jobs through a bounded, executor-agnostic
 //! queue and await a one-shot reply, so blocking SQLite work never runs on the
-//! caller thread. Schema version 1 covers the tables used in M2
-//! (`local_playlists`, `local_playlist_tracks`, `queue_snapshot`); other tables
-//! arrive by migration with their features.
+//! caller thread. Schema version 1 covers the M2 tables (`local_playlists`,
+//! `local_playlist_tracks`, `queue_snapshot`); schema version 2 adds the local
+//! library index (`library_folders`, `library_tracks`) and `local_favourites`
+//! (M3, decision M3-R4). Other tables arrive by migration with their features.
 
 pub(crate) mod actor;
 pub(crate) mod migrations;

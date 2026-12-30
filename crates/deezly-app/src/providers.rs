@@ -5,8 +5,9 @@ use std::fmt;
 use std::sync::Arc;
 
 use deezly_domain::provider::MusicProvider;
+use deezly_domain::store::LibraryIndex;
 use deezly_provider_fake::FakeProvider;
-use deezly_provider_local::FixtureProvider;
+use deezly_provider_local::LocalProvider;
 
 /// Registry entry pairing a provider's declared identifier with its port.
 #[derive(Clone)]
@@ -42,12 +43,13 @@ impl ProviderEntry {
 /// Registration is the only place concrete providers are named (ADR 0002
 /// rule 4): adding a provider adds its crate, one dependency line in
 /// `deezly-app/Cargo.toml`, and one entry in this list. The fake provider
-/// serves tests and development; the local fixture provider is the M2 test
-/// double replaced by the file-backed provider at M3.
+/// serves tests and development; the local provider serves the file-backed
+/// local library through `index` (M3). The Deezer provider joins this list at
+/// increment 6 of M3.
 #[must_use]
-pub fn registered_providers() -> Vec<ProviderEntry> {
+pub fn registered_providers(index: Arc<dyn LibraryIndex>) -> Vec<ProviderEntry> {
     vec![
         ProviderEntry::new(Arc::new(FakeProvider::new())),
-        ProviderEntry::new(Arc::new(FixtureProvider::new())),
+        ProviderEntry::new(Arc::new(LocalProvider::new(index))),
     ]
 }
