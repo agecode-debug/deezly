@@ -6,5 +6,23 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+[dependencies]
+async-trait.workspace = true
+deezly-domain = { path = "../deezly-domain", version = "0.1.0" }
+rand = "0.10.5"
+reqwest = { version = "=0.13.5", default-features = false, features = ["charset", "http2", "json", "native-tls", "stream"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1.55.0", features = ["macros", "sync", "time"] }
+tokio-util.workspace = true
+tracing = "0.1.45"
+zeroize.workspace = true
+
+[dev-dependencies]
+deezly-provider-contract = { path = "../deezly-provider-contract", version = "0.1.0" }
+httpmock = "=0.9.1"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "test-util", "time"] }
+tracing-subscriber = { version = "0.3.24", features = ["fmt", "std"] }
+
 [lints]
 workspace = true
