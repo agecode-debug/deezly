@@ -1,0 +1,23 @@
+[package]
+name = "deezer-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Isolated spike (R9): not a member of the product workspace, not built by CI.
+[workspace]
+
+[dependencies]
+blowfish = "=0.10.0"
+cbc = { version = "=0.2.1", features = ["alloc", "block-padding"] }
+deezly-domain = { path = "../../crates/deezly-domain" }
+deezly-keychain = { path = "../../crates/deezly-keychain" }
+md-5 = "=0.11.0"
+reqwest = { version = "=0.13.5", default-features = false, features = ["json", "native-tls", "stream"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+sha2 = "=0.11.3"
+symphonia = { version = "=0.6.1", default-features = false, features = ["flac", "mp3"] }
+tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
+uuid = { version = "=1.30.0", features = ["v7"] }
+zeroize = "=1.9.2"
