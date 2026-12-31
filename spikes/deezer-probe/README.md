@@ -64,16 +64,24 @@ observations feed `docs/verification/m3-live-check.md`,
 - macOS, Rust 1.101.0 toolchain, network access to Deezer.
 - A paid Deezer account whose session cookie (ARL) is available from a browser
   session you own.
-- Store the ARL in the macOS Keychain **interactively** so it stays out of shell
-  history and process arguments:
+- Store the ARL in the macOS Keychain through the probe's `--store-credential` mode.
+  Do **not** use `/usr/bin/security add-generic-password ... -w`: on macOS its
+  interactive prompt (and its stdin read) truncates the password at 128 characters,
+  so a 192-character ARL is stored incomplete. The probe mode reads the ARL from
+  stdin, validates exactly 192 hexadecimal characters, stores it through
+  `KeychainCredentialStore`, and prints only length and boolean flags:
 
 ```sh
-/usr/bin/security add-generic-password -U -s app.deezly.music.credentials -a deezer.session_cookie -w
+# From the repository root; after the read line, paste the ARL and press Enter
+# (nothing is displayed).
+read -rs ARL
+printf '%s' "$ARL" | ./spikes/deezer-probe/target/release/deezer-probe --store-credential
+unset ARL
 ```
 
-Type the ARL when prompted. Do not pass it as a command-line argument, do not save
-it in a file, and do not paste it in chat. The probe deletes this item at exit. If
-cleanup fails, it prints the fallback command:
+Do not pass the ARL as a command-line argument, do not save it in a file, and do not
+paste it in chat. The probe deletes this item at exit. If cleanup fails, it prints
+the fallback command:
 
 ```sh
 /usr/bin/security delete-generic-password -s app.deezly.music.credentials -a deezer.session_cookie
@@ -81,19 +89,18 @@ cleanup fails, it prints the fallback command:
 
 ## Run
 
-From the repository root:
+All commands below run from the repository root:
 
 ```sh
-cd spikes/deezer-probe
-cargo test --offline          # offline unit tests, no network, no Keychain
-cargo build --release --offline
-./target/release/deezer-probe --help
+cargo test --manifest-path spikes/deezer-probe/Cargo.toml --offline          # offline, no network, no Keychain
+cargo build --release --offline --manifest-path spikes/deezer-probe/Cargo.toml
+./spikes/deezer-probe/target/release/deezer-probe --help
 
 # Read-only run (no account mutation):
-./target/release/deezer-probe
+./spikes/deezer-probe/target/release/deezer-probe
 
 # Run with the approved M3-R2 account writes:
-./target/release/deezer-probe --allow-writes
+./spikes/deezer-probe/target/release/deezer-probe --allow-writes
 ```
 
 Options:
@@ -101,11 +108,16 @@ Options:
 - `--track-id <id>`: known public track used for metadata, playback and favourites
   checks (default `3135556`).
 - `--allow-writes`: enables the bounded account writes described above.
+- `--store-credential`: reads a 192-character hexadecimal ARL from stdin and stores
+  it in the macOS Keychain through `KeychainCredentialStore`; exits without network
+  access or Keychain deletion. Exit code 2 when the input is not 192 hex characters.
 - `--help`: usage.
 
 Exit codes: `0` when `RESULT | PASS` (gaps are allowed and listed), `1` when
 `RESULT | FAIL` (at least one failed check or guardrail finding), `2` on usage or
-credential errors, `130` on Ctrl+C. After a usable credential is loaded, the Keychain
+credential errors, `130` on Ctrl+C. `--store-credential` exits `0` when the item is
+stored, `1` on a Keychain error and `2` when the input is not 192 hex characters
+(the item is then not stored). After a usable credential is loaded, the Keychain
 item is deleted before exit, including Ctrl+C.
 
 The run takes roughly 30–90 s because every API call passes the shared 1 request/s
