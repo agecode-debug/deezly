@@ -1025,11 +1025,12 @@ async fn playback_checks(
     } else {
         "mp3"
     };
-    match audio::decode_in_memory(prefix_plain, hint) {
+    match audio::decode_in_memory(prefix_plain, hint, audio::EofPolicy::AcceptTruncatedPrefix) {
         Ok(summary) => recorder.ok(
             "decrypt.layout",
             &format!(
-                "block_size=2048 stripe=3 iv=0001020304050607 md5_role=track_id reset_per_block=true format_hint={hint} codec={} packets={} samples={} sample_rate={} channels={} duration_s={:.2}",
+                "block_size=2048 stripe=3 iv=0001020304050607 md5_role=track_id reset_per_block=true format_hint={hint} prefix_truncated_eof={} codec={} packets={} samples={} sample_rate={} channels={} duration_s={:.2}",
+                summary.prefix_truncated,
                 safe_token(&summary.codec),
                 summary.packets,
                 summary.samples,
