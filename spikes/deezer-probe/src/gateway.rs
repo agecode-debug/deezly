@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use crate::http::{RateLimiter, allowed_deezer_host, allowed_public_asset_host, transport_kind};
+use crate::http::{RateLimiter, allowed_deezer_host, classify_cdn_url, transport_kind};
 
 /// Deeper gateway endpoint.
 pub const GATEWAY_URL: &str = "https://www.deezer.com/ajax/gw-light.php";
@@ -300,13 +300,33 @@ pub struct SignedSource {
     url: Zeroizing<String>,
 }
 
+/// Sanitized reason a signed source URL was rejected.
+pub struct SignedSourceRejection {
+    pub host: String,
+    pub reason: &'static str,
+}
+
 impl SignedSource {
     /// Checks the URL host before any CDN request and returns the host.
+    pub fn inspect(&self) -> Result<String, SignedSourceRejection> {
+        let parsed = reqwest::Url::parse(&self.url).map_err(|_| SignedSourceRejection {
+            host: "invalid".to_string(),
+            reason: "invalid_url",
+        })?;
+        let host = sanitize_host(parsed.host_str().unwrap_or(""));
+        classify_cdn_url(&parsed).map_err(|rejection| SignedSourceRejection {
+            host,
+            reason: rejection.label(),
+        })
+    }
+
     pub fn validate(&self) -> Result<String, String> {
-        let parsed = reqwest::Url::parse(&self.url)
-            .map_err(|_| "signed URL is not a valid URL".to_string())?;
-        allowed_deezer_host(&parsed)
-            .ok_or_else(|| "signed URL host is not HTTPS deezer.com".to_string())
+        self.inspect().map_err(|rejection| {
+            format!(
+                "signed URL rejected reason={} host={}",
+                rejection.reason, rejection.host
+            )
+        })
     }
 }
 
@@ -684,7 +704,7 @@ impl Gateway {
     /// from an allowlisted HTTPS Deezer host, bounded and rate-limited.
     pub async fn fetch_text(&self, url: &str, max_bytes: usize) -> Result<String, String> {
         let parsed = reqwest::Url::parse(url).map_err(|_| "invalid URL".to_string())?;
-        allowed_public_asset_host(&parsed)
+        crate::http::allowed_cdn_host(&parsed)
             .ok_or_else(|| "host is not HTTPS Deezer public asset".to_string())?;
         self.limiter.acquire().await;
         let response = self
@@ -1245,18 +1265,42 @@ mod tests {
     }
 
     #[test]
-    fn signed_url_host_validation_checks_https_deezer_scope() {
-        let good = SignedSource {
-            url: Zeroizing::new("https://cdns-content.deezer.com/file.mp3?token=abc".to_string()),
-        };
-        assert_eq!(
-            good.validate().expect("host"),
-            "cdns-content.deezer.com".to_string()
-        );
+    fn signed_url_host_validation_checks_https_deezer_cdn_scope() {
+        for (url, host) in [
+            (
+                "https://cdns-content.deezer.com/file.mp3?token=abc",
+                "cdns-content.deezer.com",
+            ),
+            (
+                "https://e-cdns-proxy-3.dzcdn.net/mobile/1/key",
+                "e-cdns-proxy-3.dzcdn.net",
+            ),
+            (
+                "https://f-cdnt-stream.dzcdn.net/media/file",
+                "f-cdnt-stream.dzcdn.net",
+            ),
+        ] {
+            let good = SignedSource {
+                url: Zeroizing::new(url.to_string()),
+            };
+            assert_eq!(good.validate().expect("host"), host.to_string());
+        }
+        for url in [
+            "https://example.test/file.mp3?token=abc",
+            "http://e-cdns-proxy-3.dzcdn.net/mobile/1/key",
+            "https://dzcdn.net@evil.test/file.mp3",
+        ] {
+            let bad = SignedSource {
+                url: Zeroizing::new(url.to_string()),
+            };
+            assert!(bad.validate().is_err(), "url={url}");
+        }
         let bad = SignedSource {
-            url: Zeroizing::new("https://example.test/file.mp3?token=abc".to_string()),
+            url: Zeroizing::new("https://user:pass@e-cdns-proxy-3.dzcdn.net/file.mp3".to_string()),
         };
-        assert!(bad.validate().is_err());
+        let rejection = bad.inspect().expect_err("userinfo rejected");
+        assert_eq!(rejection.host, "e-cdns-proxy-3.dzcdn.net");
+        assert_eq!(rejection.reason, "userinfo");
     }
 
     #[test]

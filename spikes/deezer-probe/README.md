@@ -31,11 +31,12 @@ observations feed `docs/verification/m3-live-check.md`,
 - Network: HTTPS only, no redirects, no cookie jar, connect timeout 5 s, total timeout
   20 s. All non-CDN calls share one token bucket (sustained 1 request/s, burst 5).
   CDN ranged GETs are sequential (one in flight), without cookie, bounded to 64 MiB.
-  Every URL host is checked before use: `deezer.com` for CDN and media endpoint,
-  `api.deezer.com` for the public catalogue, `deezer.com` / `dzcdn.net` for public
-  assets. A media endpoint or CDN source outside these lists produces a `FINDING` and
-  stops the run; bundle URLs on hosts outside the asset list are skipped and, if none
-  remains, recorded as a `FAIL` on `key.bundle` with the skipped host names.
+  Every URL host is checked before use: `media.deezer.com` for the media endpoint,
+  `api.deezer.com` for the public catalogue, `deezer.com` / `dzcdn.net` hosts and
+  subdomains (HTTPS, default port, no userinfo) for CDN sources and public assets. A media
+  endpoint or CDN source outside these lists produces a `FINDING` and stops the run;
+  bundle URLs on hosts outside the asset list are skipped and, if none remains,
+  recorded as a `FAIL` on `key.bundle` with the skipped host names.
 - Account writes: only with `--allow-writes` (decision M3-R2). Without it the run is
   read-only and records gaps. With it the probe:
   - creates one temporary private playlist named `Deezly probe`, exercises
@@ -162,7 +163,7 @@ Deezer website data, sign in again and copy the single `arl` cookie (domain
 | Account library reads | `library.playlists`, `library.artists`, `library.favourites`, `library.song_data` | `deezer.pageProfile` tabs, `playlist.getSongs` on loved tracks, `song.getData` with `TRACK_TOKEN`/`FALLBACK`/`GAIN` presence; counts only |
 | Public catalogue | `public.track`, `public.search` | `api.deezer.com` without cookie; unavailable is recorded as a gap, never a private fallback |
 | Key location, matcher, fingerprint | `key.bundle`, `key.extraction` | explore page → `app-web*.js` on an allowed asset host → matcher matches counts → SHA-256 fingerprint of the runtime key |
-| Media request and response shape | `media.get_url.<FORMAT>` | one call per entitled format (`MP3_128`, `MP3_320`, `FLAC`), only entitled formats requested; checks `media_type=FULL`, `cipher=BF_CBC_STRIPE`, returned format, sources host, `nbf`/`exp`; refusals recorded per format |
+| Media request and response shape | `media.get_url.<FORMAT>` | one call per entitled format (`MP3_128`, `MP3_320`, `FLAC`), only entitled formats requested; checks `media_type=FULL`, `cipher=BF_CBC_STRIPE`, returned format, sources on HTTPS `deezer.com` / `dzcdn.net` hosts, `nbf`/`exp`; refusals recorded per format |
 | CDN ranged GET and headers | `cdn.range`, `cdn.seek_range` | no cookie, `Range`, `206`, `Content-Range` match, total size; seek range aligned on block 3 (`6144–12287`) |
 | Decryption layout on a real track | `decrypt.layout` | MD5-hex of track id folded with runtime key, 2 KiB blocks, every third block encrypted, fixed IV `00 01 02 03 04 05 06 07`, per-block reset; 128 KiB prefix decrypted in memory and decoded by Symphonia (counts and codec only) |
 | Seek alignment | `decrypt.seek_align` | aligned 6 KiB block decrypted from block index 3, compared with the same slice of the full-prefix decryption |
