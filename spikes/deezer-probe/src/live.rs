@@ -15,8 +15,8 @@ use zeroize::Zeroizing;
 use crate::audio::{self, SecretBuffer};
 use crate::crypto::{self, MasterKey};
 use crate::gateway::{
-    CdnResponse, Gateway, GwError, MediaCallError, MediaGrant, envelope_error, value_as_bool,
-    value_to_i64,
+    CdnResponse, Gateway, GwError, MEDIA_URL, MediaCallError, MediaGrant, MediaUrlCheck,
+    classify_media_url, envelope_error, sanitize_host, value_as_bool, value_to_i64,
 };
 use crate::http::{allowed_public_asset_host, build_client, probe_rate_limiter};
 use crate::key;
@@ -407,30 +407,29 @@ async fn session_checks(gateway: &mut Gateway, recorder: &mut Recorder) -> Optio
     }
 
     match url_media {
-        Some(raw) => match reqwest::Url::parse(raw) {
-            Ok(parsed) => {
-                let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
-                let https = parsed.scheme() == "https";
-                let host_ok = https && host == "media.deezer.com";
-                let path_ok = parsed.path() == "/v1/get_url";
-                if host_ok && path_ok {
-                    recorder.ok(
-                        "endpoint.media_url",
-                        "host=media.deezer.com path=/v1/get_url scheme_https=true",
-                    );
-                } else {
-                    recorder.finding(
-                        "endpoint.media_url",
-                        &format!(
-                            "observed host={} scheme_https={https} path_matches={path_ok} differs from the allowed media.deezer.com/v1/get_url",
-                            safe_token(&host)
-                        ),
-                    );
-                    return None;
-                }
+        Some(raw) => match classify_media_url(raw) {
+            MediaUrlCheck::Accepted { shape, host } => {
+                let endpoint = MEDIA_URL.trim_start_matches("https://");
+                recorder.ok(
+                    "endpoint.media_url",
+                    &format!(
+                        "host={host} scheme_https=true url_media_path_kind={} media_call_endpoint={endpoint}",
+                        shape.label()
+                    ),
+                );
             }
-            Err(_) => {
-                recorder.finding("endpoint.media_url", "URL_MEDIA is not a valid URL");
+            MediaUrlCheck::Rejected {
+                host,
+                https,
+                host_matches,
+                path_kind,
+            } => {
+                recorder.finding(
+                    "endpoint.media_url",
+                    &format!(
+                        "observed host={host} scheme_https={https} host_matches={host_matches} path_kind={path_kind} differs from the allowed {MEDIA_URL}"
+                    ),
+                );
                 return None;
             }
         },
@@ -704,7 +703,7 @@ async fn key_checks(gateway: &Gateway, recorder: &mut Recorder) -> Option<Master
                 None => {
                     skipped += 1;
                     if let Some(host) = parsed.host_str() {
-                        skipped_hosts.push(safe_token(host));
+                        skipped_hosts.push(sanitize_host(host));
                     }
                 }
             },

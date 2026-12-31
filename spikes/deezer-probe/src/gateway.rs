@@ -15,6 +15,100 @@ use crate::http::{RateLimiter, allowed_deezer_host, allowed_public_asset_host, t
 pub const GATEWAY_URL: &str = "https://www.deezer.com/ajax/gw-light.php";
 /// Media licence endpoint.
 pub const MEDIA_URL: &str = "https://media.deezer.com/v1/get_url";
+
+/// Shape of the media endpoint advertised by `URL_MEDIA` in user data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaUrlShape {
+    Base,
+    Endpoint,
+}
+
+impl MediaUrlShape {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Base => "base",
+            Self::Endpoint => "endpoint",
+        }
+    }
+}
+
+/// Result of validating `URL_MEDIA` against the fixed endpoint `MEDIA_URL`.
+/// The probe always calls `MEDIA_URL`; an accepted value can only describe
+/// that same HTTPS host and either its base URL or its `/v1/get_url` path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MediaUrlCheck {
+    Accepted {
+        shape: MediaUrlShape,
+        host: String,
+    },
+    Rejected {
+        host: String,
+        https: bool,
+        host_matches: bool,
+        path_kind: &'static str,
+    },
+}
+
+/// Keeps a short host label from a parsed URL (never a path, query or URL).
+pub fn sanitize_host(value: &str) -> String {
+    let cleaned: String = value
+        .chars()
+        .filter(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
+        })
+        .take(64)
+        .collect();
+    if cleaned.is_empty() {
+        "unknown".to_string()
+    } else {
+        cleaned
+    }
+}
+
+pub fn classify_media_url(raw: &str) -> MediaUrlCheck {
+    let Ok(parsed) = reqwest::Url::parse(raw) else {
+        return MediaUrlCheck::Rejected {
+            host: "unknown".to_string(),
+            https: false,
+            host_matches: false,
+            path_kind: "invalid",
+        };
+    };
+    let allowed = reqwest::Url::parse(MEDIA_URL).ok();
+    let host = sanitize_host(parsed.host_str().unwrap_or(""));
+    let https = parsed.scheme() == "https";
+    let host_matches = allowed.as_ref().is_some_and(|allowed| {
+        parsed.scheme() == allowed.scheme()
+            && parsed.port() == allowed.port()
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+            && parsed
+                .host_str()
+                .zip(allowed.host_str())
+                .is_some_and(|(observed, expected)| observed.eq_ignore_ascii_case(expected))
+    });
+    let allowed_path = allowed
+        .as_ref()
+        .map(reqwest::Url::path)
+        .unwrap_or("/v1/get_url");
+    let path = parsed.path();
+    let shape = match path {
+        "" | "/" => Some(MediaUrlShape::Base),
+        path if path == allowed_path || path.strip_suffix('/') == Some(allowed_path) => {
+            Some(MediaUrlShape::Endpoint)
+        }
+        _ => None,
+    };
+    match (host_matches, shape) {
+        (true, Some(shape)) => MediaUrlCheck::Accepted { shape, host },
+        _ => MediaUrlCheck::Rejected {
+            host,
+            https,
+            host_matches,
+            path_kind: shape.map(MediaUrlShape::label).unwrap_or("other"),
+        },
+    }
+}
 /// Public web-player page that references the app-web bundle.
 pub const EXPLORE_URL: &str = "https://www.deezer.com/en/channels/explore/";
 /// Public API root (no cookie).
@@ -1021,6 +1115,133 @@ mod tests {
         assert_eq!(fallback.media_type, "FULL");
         assert_eq!(fallback.cipher, "BF_CBC_STRIPE");
         assert_eq!(fallback.format, "FLAC");
+    }
+
+    #[test]
+    fn media_url_classifier_accepts_base_or_get_url_on_allowed_host_only() {
+        let base = MediaUrlCheck::Accepted {
+            shape: MediaUrlShape::Base,
+            host: "media.deezer.com".to_string(),
+        };
+        let endpoint = MediaUrlCheck::Accepted {
+            shape: MediaUrlShape::Endpoint,
+            host: "media.deezer.com".to_string(),
+        };
+        assert_eq!(classify_media_url("https://media.deezer.com"), base);
+        assert_eq!(classify_media_url("https://media.deezer.com/"), base);
+        assert_eq!(
+            classify_media_url("https://media.deezer.com/v1/get_url"),
+            endpoint
+        );
+        assert_eq!(
+            classify_media_url("https://media.deezer.com/v1/get_url/"),
+            endpoint
+        );
+        let rejected = |raw: &str,
+                        expected_host: &str,
+                        expected_https: bool,
+                        expected_host_matches: bool,
+                        expected_path: &str| {
+            match classify_media_url(raw) {
+                MediaUrlCheck::Rejected {
+                    host,
+                    https,
+                    host_matches,
+                    path_kind,
+                } => {
+                    assert_eq!(host_matches, expected_host_matches, "raw={raw}");
+                    assert_eq!(host, expected_host, "raw={raw}");
+                    assert_eq!(https, expected_https, "raw={raw}");
+                    assert_eq!(path_kind, expected_path, "raw={raw}");
+                }
+                other => panic!("unexpected result for {raw}: {other:?}"),
+            }
+        };
+        rejected(
+            "http://media.deezer.com/v1/get_url",
+            "media.deezer.com",
+            false,
+            false,
+            "endpoint",
+        );
+        rejected(
+            "https://evil.test/v1/get_url",
+            "evil.test",
+            true,
+            false,
+            "endpoint",
+        );
+        rejected(
+            "https://sub.media.deezer.com/v1/get_url",
+            "sub.media.deezer.com",
+            true,
+            false,
+            "endpoint",
+        );
+        rejected(
+            "https://media.deezer.com.evil.test/v1/get_url",
+            "media.deezer.com.evil.test",
+            true,
+            false,
+            "endpoint",
+        );
+        rejected(
+            "https://media.deezer.com./v1/get_url",
+            "media.deezer.com.",
+            true,
+            false,
+            "endpoint",
+        );
+        rejected(
+            "https://media.deezer.com:8443/v1/get_url",
+            "media.deezer.com",
+            true,
+            false,
+            "endpoint",
+        );
+        rejected(
+            "https://media.deezer.com@evil.test/v1/get_url",
+            "evil.test",
+            true,
+            false,
+            "endpoint",
+        );
+        rejected(
+            "https://user:pass@media.deezer.com/v1/get_url",
+            "media.deezer.com",
+            true,
+            false,
+            "endpoint",
+        );
+        rejected(
+            "https://media.deezer.com/v1/other",
+            "media.deezer.com",
+            true,
+            true,
+            "other",
+        );
+        rejected(
+            "https://media.deezer.com/v2/get_url",
+            "media.deezer.com",
+            true,
+            true,
+            "other",
+        );
+        rejected(
+            "https://media.deezer.com/v1/get_url//",
+            "media.deezer.com",
+            true,
+            true,
+            "other",
+        );
+        rejected("not a url", "unknown", false, false, "invalid");
+    }
+
+    #[test]
+    fn sanitize_host_keeps_dots_and_bounds_length() {
+        assert_eq!(sanitize_host("media.deezer.com"), "media.deezer.com");
+        assert_eq!(sanitize_host(""), "unknown");
+        assert_eq!(sanitize_host(&"a".repeat(100)).len(), 64);
     }
 
     #[test]
