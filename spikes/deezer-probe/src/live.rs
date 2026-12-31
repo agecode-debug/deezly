@@ -57,10 +57,19 @@ pub async fn run(
             return;
         }
     };
+    let arl_length = arl.len();
+    let arl_hex = arl.bytes().all(|byte| byte.is_ascii_hexdigit());
     let limiter = probe_rate_limiter();
     let mut gateway = Gateway::new(client, limiter, arl);
 
     recorder.section("Environment");
+    recorder.info(
+        "credential.shape",
+        &format!(
+            "arl_length={arl_length} expected_length_ok={} arl_hex={arl_hex}",
+            arl_length == 192
+        ),
+    );
     recorder.info(
         "probe",
         &format!(
@@ -217,6 +226,17 @@ async fn public_api_checks(gateway: &Gateway, recorder: &mut Recorder, track_id:
     }
 }
 
+fn positive_user_id(value: &Value) -> Option<i64> {
+    value
+        .pointer("/results/USER/USER_ID")
+        .and_then(value_to_i64)
+        .filter(|id| *id > 0)
+}
+
+fn should_retry_user_data(value: &Value, session_cookie_count: usize) -> bool {
+    positive_user_id(value).is_none() && envelope_error(value).is_none() && session_cookie_count > 0
+}
+
 async fn session_checks(gateway: &mut Gateway, recorder: &mut Recorder) -> Option<Session> {
     match gateway.login_surface().await {
         Ok(value) => {
@@ -267,13 +287,28 @@ async fn session_checks(gateway: &mut Gateway, recorder: &mut Recorder) -> Optio
         }
     }
 
-    let value = match gateway.get_user_data().await {
+    let mut value = match gateway.get_user_data().await {
         Ok(value) => value,
         Err(error) => {
             recorder.fail("session.user_data", &error.detail());
             return None;
         }
     };
+    let mut user_id = positive_user_id(&value);
+    if should_retry_user_data(&value, gateway.session_cookie_count()) {
+        recorder.info(
+            "session.retry",
+            "reason=anonymous_user_id retried_with_session_cookie=true retries=1",
+        );
+        value = match gateway.get_user_data().await {
+            Ok(value) => value,
+            Err(error) => {
+                recorder.fail("session.user_data", &error.detail());
+                return None;
+            }
+        };
+        user_id = positive_user_id(&value);
+    }
     if let Some((code, kind)) = envelope_error(&value) {
         recorder.fail(
             "session.user_data",
@@ -283,14 +318,20 @@ async fn session_checks(gateway: &mut Gateway, recorder: &mut Recorder) -> Optio
     }
     let results = value.get("results");
     let user = results.and_then(|results| results.get("USER"));
-    let user_id = user
-        .and_then(|user| user.get("USER_ID"))
-        .and_then(value_to_i64)
-        .filter(|id| *id > 0);
     let Some(user_id) = user_id else {
+        let check_form_present = results
+            .and_then(|results| results.get("checkForm"))
+            .and_then(Value::as_str)
+            .is_some_and(|token| !token.is_empty());
         recorder.fail(
             "session.user_data",
-            "authenticated=false error_present=false user_id_positive=false",
+            &format!(
+                "authenticated=false error_present=false user_id_positive=false results_present={} user_present={} check_form_present={check_form_present} gateway_session_cookies={} sid_cookie_present={}",
+                results.is_some(),
+                user.is_some(),
+                gateway.session_cookie_count(),
+                gateway.has_session_cookie("sid")
+            ),
         );
         return None;
     };
@@ -1491,6 +1532,35 @@ mod tests {
         let detail = refused.expect_err("refused");
         assert!(detail.contains("code=7"));
         assert!(detail.contains("kind=license"));
+    }
+
+    #[test]
+    fn positive_user_id_accepts_only_positive_numbers_or_strings() {
+        assert_eq!(
+            positive_user_id(&json!({"results": {"USER": {"USER_ID": 42}}})),
+            Some(42)
+        );
+        assert_eq!(
+            positive_user_id(&json!({"results": {"USER": {"USER_ID": "42"}}})),
+            Some(42)
+        );
+        assert_eq!(
+            positive_user_id(&json!({"results": {"USER": {"USER_ID": 0}}})),
+            None
+        );
+        assert_eq!(positive_user_id(&json!({"results": {}})), None);
+        assert_eq!(positive_user_id(&json!({})), None);
+    }
+
+    #[test]
+    fn user_data_retry_requires_anonymous_answer_and_session_cookies() {
+        let anonymous = json!({"results": {"USER": {"USER_ID": 0}, "SESSION_ID": "synthetic"}});
+        assert!(should_retry_user_data(&anonymous, 1));
+        assert!(!should_retry_user_data(&anonymous, 0));
+        let authenticated = json!({"results": {"USER": {"USER_ID": 42}}});
+        assert!(!should_retry_user_data(&authenticated, 1));
+        let refused = json!({"error": {"code": 4, "message": "auth"}});
+        assert!(!should_retry_user_data(&refused, 1));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! carry a token or signature stays inside this module as a zeroized string;
 //! callers get only sanitized metadata and byte counts.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -20,6 +21,118 @@ pub const EXPLORE_URL: &str = "https://www.deezer.com/en/channels/explore/";
 pub const PUBLIC_API_ROOT: &str = "https://api.deezer.com";
 /// Maximum accepted CDN body size for the probe (64 MiB).
 pub const MAX_CDN_BYTES: usize = 64 * 1024 * 1024;
+/// Bounds for the in-memory gateway cookie replay.
+const MAX_SESSION_COOKIES: usize = 12;
+const MAX_COOKIE_NAME: usize = 32;
+const MAX_COOKIE_VALUE: usize = 256;
+const MAX_COOKIE_HEADER: usize = 4096;
+
+/// Gateway session cookies kept in memory only (never printed) and replayed
+/// on authenticated calls the way a browser cookie jar would. The user's
+/// ARL is never replaced by a response cookie.
+#[derive(Default)]
+struct SessionCookies {
+    pairs: BTreeMap<String, Zeroizing<String>>,
+}
+
+impl SessionCookies {
+    fn sanitize_name(name: &str) -> Option<&str> {
+        let trimmed = name.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > MAX_COOKIE_NAME
+            || !trimmed.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
+            })
+        {
+            return None;
+        }
+        Some(trimmed)
+    }
+
+    fn set(&mut self, name: &str, value: &str) {
+        let Some(name) = Self::sanitize_name(name) else {
+            return;
+        };
+        if name.eq_ignore_ascii_case("arl") {
+            return;
+        }
+        let existing = self
+            .pairs
+            .keys()
+            .find(|key| key.eq_ignore_ascii_case(name))
+            .cloned();
+        if value.is_empty() {
+            if let Some(existing) = existing {
+                self.pairs.remove(&existing);
+            }
+            return;
+        }
+        if value.len() > MAX_COOKIE_VALUE
+            || value.chars().any(|character| {
+                character.is_control()
+                    || character.is_whitespace()
+                    || matches!(character, ';' | '"' | '\\')
+            })
+        {
+            return;
+        }
+        if existing.is_none() && self.pairs.len() >= MAX_SESSION_COOKIES {
+            return;
+        }
+        if let Some(existing) = existing {
+            self.pairs.remove(&existing);
+        }
+        self.pairs
+            .insert(name.to_string(), Zeroizing::new(value.to_string()));
+    }
+
+    fn store_set_cookie(&mut self, header: &str) {
+        if let Some((name, rest)) = header.split_once('=') {
+            let value = rest.split(';').next().unwrap_or("").trim();
+            self.set(name, value);
+        }
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.pairs.keys().any(|key| key.eq_ignore_ascii_case(name))
+    }
+
+    fn len(&self) -> usize {
+        self.pairs.len()
+    }
+
+    fn header(&self, arl: &str) -> String {
+        let mut header = format!("arl={arl}");
+        for (name, value) in &self.pairs {
+            if header.len() + 2 + name.len() + 1 + value.len() > MAX_COOKIE_HEADER {
+                break;
+            }
+            header.push_str("; ");
+            header.push_str(name);
+            header.push('=');
+            header.push_str(value.as_str());
+        }
+        header
+    }
+}
+
+fn session_id_from_value(value: &Value) -> Option<&str> {
+    value
+        .pointer("/results/SESSION_ID")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|session| !session.is_empty())
+}
+
+fn gateway_url(method: &str, api_token: &str) -> Result<reqwest::Url, GwError> {
+    let mut url = reqwest::Url::parse(GATEWAY_URL).map_err(|_| GwError::InvalidHeader)?;
+    url.query_pairs_mut()
+        .append_pair("method", method)
+        .append_pair("input", "3")
+        .append_pair("api_version", "1.0")
+        .append_pair("api_token", api_token);
+    Ok(url)
+}
 
 /// Gateway, media and public clients plus secret request state.
 pub struct Gateway {
@@ -27,6 +140,7 @@ pub struct Gateway {
     limiter: Arc<RateLimiter>,
     arl: Zeroizing<String>,
     api_token: Zeroizing<String>,
+    session_cookies: SessionCookies,
 }
 
 /// Error from a gateway or public API call, without URL or response body.
@@ -168,6 +282,7 @@ impl Gateway {
             limiter,
             arl,
             api_token: Zeroizing::new(String::new()),
+            session_cookies: SessionCookies::default(),
         }
     }
 
@@ -176,15 +291,35 @@ impl Gateway {
         self.api_token = Zeroizing::new(token.to_string());
     }
 
-    /// Performs a gateway call. `cookie` attaches `arl` only to this call.
+    /// Number of in-memory gateway session cookies received so far.
+    pub fn session_cookie_count(&self) -> usize {
+        self.session_cookies.len()
+    }
+
+    /// Whether an in-memory gateway session cookie with this name exists.
+    pub fn has_session_cookie(&self, name: &str) -> bool {
+        self.session_cookies.contains(name)
+    }
+
+    /// Performs a gateway call. `cookie` attaches the ARL and the in-memory
+    /// session cookies to this call only.
     pub async fn gw(&mut self, method: &str, body: Value, cookie: bool) -> Result<Value, GwError> {
+        self.gw_with_token(method, body, cookie, None).await
+    }
+
+    async fn gw_with_token(
+        &mut self,
+        method: &str,
+        body: Value,
+        cookie: bool,
+        bootstrap_token: Option<&str>,
+    ) -> Result<Value, GwError> {
+        let token = match bootstrap_token {
+            Some(token) => Zeroizing::new(token.to_string()),
+            None => self.api_token.clone(),
+        };
         self.limiter.acquire().await;
-        let mut url = reqwest::Url::parse(GATEWAY_URL).map_err(|_| GwError::InvalidHeader)?;
-        url.query_pairs_mut()
-            .append_pair("method", method)
-            .append_pair("input", "3")
-            .append_pair("api_version", "1.0")
-            .append_pair("api_token", self.api_token.as_str());
+        let url = gateway_url(method, token.as_str())?;
         let mut request = self
             .client
             .post(url)
@@ -193,8 +328,8 @@ impl Gateway {
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(body.to_string());
         if cookie {
-            let value = format!("arl={}", self.arl.as_str());
-            let header = reqwest::header::HeaderValue::from_str(&value)
+            let value = Zeroizing::new(self.session_cookies.header(self.arl.as_str()));
+            let header = reqwest::header::HeaderValue::from_str(value.as_str())
                 .map_err(|_| GwError::InvalidHeader)?;
             request = request.header(reqwest::header::COOKIE, header);
         }
@@ -202,6 +337,15 @@ impl Gateway {
             .send()
             .await
             .map_err(|error| GwError::Transport(transport_kind(&error)))?;
+        // The anonymous expiry observation must not seed the authenticated
+        // session: only authenticated calls adopt response cookies.
+        if cookie {
+            for value in response.headers().get_all(reqwest::header::SET_COOKIE) {
+                if let Ok(text) = value.to_str() {
+                    self.session_cookies.store_set_cookie(text);
+                }
+            }
+        }
         let status = response.status();
         if !status.is_success() {
             return Err(GwError::Status(status.as_u16()));
@@ -213,17 +357,24 @@ impl Gateway {
                 BodyError::TooLarge => GwError::TooLarge,
             })?;
         let text = Zeroizing::new(String::from_utf8_lossy(&bytes).into_owned());
-        serde_json::from_str(&text).map_err(|_| GwError::InvalidJson)
+        let value: Value = serde_json::from_str(&text).map_err(|_| GwError::InvalidJson)?;
+        if cookie && let Some(session_id) = session_id_from_value(&value) {
+            self.session_cookies.set("sid", session_id);
+        }
+        Ok(value)
     }
 
-    /// Authenticated user-data call.
+    /// Authenticated user-data call. Bootstraps with `api_token=null` like
+    /// the web player, with the ARL and any gateway session cookies.
     pub async fn get_user_data(&mut self) -> Result<Value, GwError> {
-        self.gw("deezer.getUserData", json!({}), true).await
+        self.gw_with_token("deezer.getUserData", json!({}), true, Some("null"))
+            .await
     }
 
-    /// Anonymous user-data call (session-expiry surface).
+    /// Anonymous user-data call (session-expiry surface, no cookie).
     pub async fn login_surface(&mut self) -> Result<Value, GwError> {
-        self.gw("deezer.getUserData", json!({}), false).await
+        self.gw_with_token("deezer.getUserData", json!({}), false, Some("null"))
+            .await
     }
 
     /// Account profile page read for one tab.
@@ -749,6 +900,67 @@ mod tests {
         assert_eq!(parse_content_range("bytes 200-100/345678"), None);
         assert_eq!(parse_content_range("bytes 0-345678/345678"), None);
         assert_eq!(parse_content_range("items 0-10/20"), None);
+    }
+
+    #[test]
+    fn session_cookie_jar_replays_gateway_cookies_without_replacing_arl() {
+        let mut jar = SessionCookies::default();
+        jar.store_set_cookie("sid=synthetic-session-value; Path=/; HttpOnly; Secure");
+        jar.store_set_cookie("arl=synthetic-other-arl; Path=/");
+        jar.store_set_cookie("dzr_uniq_id=synthetic-device; Path=/");
+        assert_eq!(jar.len(), 2);
+        assert!(jar.contains("sid"));
+        assert!(!jar.contains("arl"));
+        assert_eq!(
+            jar.header("synthetic-arl-value"),
+            "arl=synthetic-arl-value; dzr_uniq_id=synthetic-device; sid=synthetic-session-value"
+        );
+        jar.set("sid", "synthetic-new-session");
+        let header = jar.header("synthetic-arl-value");
+        assert!(header.contains("sid=synthetic-new-session"));
+        assert!(!header.contains("synthetic-session-value"));
+        assert!(!header.contains("synthetic-other-arl"));
+        jar.store_set_cookie("bad name=synthetic");
+        jar.store_set_cookie("bad=synth\nthetic; Path=/");
+        assert!(!jar.contains("bad"));
+        jar.store_set_cookie("sid=");
+        assert!(!jar.contains("sid"));
+    }
+
+    #[test]
+    fn gateway_url_carries_method_version_and_token() {
+        let bootstrap = gateway_url("deezer.getUserData", "null")
+            .ok()
+            .expect("bootstrap url");
+        let pairs: BTreeMap<String, String> = bootstrap.query_pairs().into_owned().collect();
+        assert_eq!(
+            pairs.get("method").map(String::as_str),
+            Some("deezer.getUserData")
+        );
+        assert_eq!(pairs.get("input").map(String::as_str), Some("3"));
+        assert_eq!(pairs.get("api_version").map(String::as_str), Some("1.0"));
+        assert_eq!(pairs.get("api_token").map(String::as_str), Some("null"));
+        let later = gateway_url("playlist.getSongs", "synthetic-check-form")
+            .ok()
+            .expect("later url");
+        let pairs: BTreeMap<String, String> = later.query_pairs().into_owned().collect();
+        assert_eq!(
+            pairs.get("api_token").map(String::as_str),
+            Some("synthetic-check-form")
+        );
+    }
+
+    #[test]
+    fn session_id_value_extraction_reads_only_non_empty_strings() {
+        assert_eq!(
+            session_id_from_value(&json!({"results": {"SESSION_ID": " synthetic "}})),
+            Some("synthetic")
+        );
+        assert_eq!(
+            session_id_from_value(&json!({"results": {"SESSION_ID": ""}})),
+            None
+        );
+        assert_eq!(session_id_from_value(&json!({"results": {}})), None);
     }
 
     #[test]
