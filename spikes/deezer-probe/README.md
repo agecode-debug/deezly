@@ -15,11 +15,16 @@ observations feed `docs/verification/m3-live-check.md`,
   never in the transcript. After a usable credential is loaded, the Keychain item is
   deleted at exit, including Ctrl+C, and its absence is checked. An empty or non-UTF-8
   stored item is refused with exit code 2 and left for the maintainer to replace.
+- Gateway session cookies: cookies returned by the gateway (such as `sid`) are kept in
+  memory in `Zeroizing` strings and replayed with the ARL on authenticated calls, like
+  a browser cookie jar; the ARL is never replaced by a response cookie. The bootstrap
+  `deezer.getUserData` calls send `api_token=null`. Only cookie counts and presence
+  booleans reach the transcript; cookie values are never printed.
 - No secret in the transcript: no ARL, `api_token`, `user_token`, `license_token`,
   `track_token`, user id, e-mail, playlist/track title, signed URL, audio byte or key
-  byte. The transcript contains only statuses, booleans, field names, counts, host
-  names, short sanitized error codes, and the public SHA-256 fingerprint of the runtime
-  master key.
+  byte. The transcript contains only statuses, booleans, field names, counts,
+  credential length/shape booleans, host names, short sanitized error codes, and the
+  public SHA-256 fingerprint of the runtime master key.
 - Key material: extracted at runtime from the public web-player bundle served by
   `www.deezer.com` / `dzcdn.net`, matched by shape and length, never persisted or
   printed; only its SHA-256 fingerprint is printed for pinning.
@@ -43,10 +48,12 @@ observations feed `docs/verification/m3-live-check.md`,
   - sends one `log.listen` transition report (skip after 1 s) and records that the
     server qualification threshold is not observable from one report.
   No write is retried; the favourites setter is the only extra restore attempt on a
-  state mismatch, and it is idempotent. Only the final favourites verification read
-  is retried once. Ctrl+C is honoured at the next safe boundary (at most the current
-  request timeout): a started write phase always finishes its delete and restoration
-  before stopping, and no new write or mutation starts after the signal.
+  state mismatch, and it is idempotent. Two reads can be retried once: the initial
+  authenticated `deezer.getUserData` read when Deezer answers with an anonymous user
+  id after returning session cookies, and the final favourites verification read.
+  Ctrl+C is honoured at the next safe boundary (at most the current request timeout):
+  a started write phase always finishes its delete and restoration before stopping,
+  and no new write or mutation starts after the signal.
 - Never provokes HTTP 429/503; the rate-limit response shape is recorded as a `GAP`.
 - `session.expiry_signal` passes only on a strong anonymous signal (HTTP 401/403, a
   zero anonymous user id, or an explicit auth error code); other non-2xx responses
@@ -124,11 +131,19 @@ At the end, check the `## Cleanup` section: it must show
 `CHECK | keychain.delete | PASS | item_absent_after_exit=true`. Also confirm that no
 `FINDING` line appears.
 
+If `session.user_data` fails with `authenticated=false`, check `credential.shape`:
+`expected_length_ok=true` and `arl_hex=true` are required. The browser session must
+also be signed in to Deezer: an anonymous visitor cookie is 192 hex characters too,
+but it gives `user_id_positive=false`. If Safari shows several `arl` rows, clear the
+Deezer website data, sign in again and copy the single `arl` cookie (domain
+`deezer.com`, path `/`).
+
 ## ADR 0015 verification items
 
 | ADR 0015 item | Transcript item(s) | Notes |
 |---|---|---|
 | Gateway methods and parameters: session and user data | `session.user_data`, `plan.paid`, `endpoint.media_url` | checks method, query parameters, cookie-only-on-authenticated-call, `USER_ID`, `OFFER_NAME`, tokens presence only, `URL_MEDIA` host/path |
+| Session bootstrap and cookie replay | `credential.shape`, `session.retry`, `session.user_data` | ARL length/hex shape, in-memory gateway session cookies replayed with the ARL, one retry of the user-data read with returned cookies on an anonymous user id |
 | Session-expiry signal | `session.expiry_signal` | anonymous `deezer.getUserData` without cookie compared with the authenticated call |
 | Entitlement fields | `entitlement.fields`, `entitlement.values`, `entitlement.playback` | presence of `web_streaming`, `web_hq`, `web_lossless`, `license_token`, `expiration_timestamp`, `license_country`, `audio_quality_default_preset`, `too_many_devices`, `ads_audio`; values as booleans only |
 | Media endpoint discovery | `endpoint.media_url` | `URL_MEDIA` must be HTTPS `media.deezer.com/v1/get_url`; otherwise `FINDING` and stop |
