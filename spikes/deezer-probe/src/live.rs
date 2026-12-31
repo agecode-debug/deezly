@@ -18,7 +18,7 @@ use crate::gateway::{
     CdnResponse, Gateway, GwError, MEDIA_URL, MediaCallError, MediaGrant, MediaUrlCheck,
     classify_media_url, envelope_error, sanitize_host, value_as_bool, value_to_i64,
 };
-use crate::http::{allowed_public_asset_host, build_client, probe_rate_limiter};
+use crate::http::{allowed_cdn_host, build_client, probe_rate_limiter};
 use crate::key;
 use crate::report::Recorder;
 
@@ -698,7 +698,7 @@ async fn key_checks(gateway: &Gateway, recorder: &mut Recorder) -> Option<Master
     let mut skipped = 0usize;
     for url in &urls {
         match reqwest::Url::parse(url) {
-            Ok(parsed) => match allowed_public_asset_host(&parsed) {
+            Ok(parsed) => match allowed_cdn_host(&parsed) {
                 Some(host) => allowed.push((url.clone(), host)),
                 None => {
                     skipped += 1;
@@ -809,23 +809,29 @@ async fn media_checks(
                     return None;
                 }
                 let mut invalid_sources = 0usize;
+                let mut rejected_hosts = Vec::new();
                 let mut first_host = String::from("none");
                 for source in &grant.sources {
-                    match source.validate() {
+                    match source.inspect() {
                         Ok(host) => {
                             if first_host == "none" {
                                 first_host = host;
                             }
                         }
-                        Err(_) => invalid_sources += 1,
+                        Err(rejection) => {
+                            invalid_sources += 1;
+                            rejected_hosts
+                                .push(format!("{}({})", rejection.host, rejection.reason));
+                        }
                     }
                 }
                 if invalid_sources > 0 {
                     recorder.finding(
                         &item,
                         &format!(
-                            "sources_outside_https_deezer={invalid_sources} total_sources={}",
-                            grant.sources.len()
+                            "sources_outside_https_deezer_cdn={invalid_sources} total_sources={} observed_hosts={}",
+                            grant.sources.len(),
+                            rejected_hosts.join(",")
                         ),
                     );
                     return None;

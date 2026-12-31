@@ -114,22 +114,57 @@ pub fn allowed_deezer_host(url: &reqwest::Url) -> Option<String> {
     }
 }
 
-/// Checks that a parsed URL is HTTPS on a Deezer-owned public asset host
-/// (`deezer.com` or `dzcdn.net`); used for the web-player HTML and bundle.
-pub fn allowed_public_asset_host(url: &reqwest::Url) -> Option<String> {
-    if url.scheme() != "https" || url.port().is_some_and(|port| port != 443) {
-        return None;
+/// Reason a parsed URL is not an allowed Deezer CDN or public asset URL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CdnHostRejection {
+    Scheme,
+    Port,
+    Userinfo,
+    Host,
+}
+
+impl CdnHostRejection {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Scheme => "scheme_not_https",
+            Self::Port => "non_default_port",
+            Self::Userinfo => "userinfo",
+            Self::Host => "host_not_deezer_cdn",
+        }
     }
-    let host = url.host_str()?.to_ascii_lowercase();
+}
+
+/// Checks an HTTPS URL on a Deezer-owned CDN or public asset host
+/// (`deezer.com` or `dzcdn.net` hosts and subdomains), without userinfo.
+pub fn classify_cdn_url(url: &reqwest::Url) -> Result<String, CdnHostRejection> {
+    if url.scheme() != "https" {
+        return Err(CdnHostRejection::Scheme);
+    }
+    if url.port().is_some_and(|port| port != 443) {
+        return Err(CdnHostRejection::Port);
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(CdnHostRejection::Userinfo);
+    }
+    let host = url
+        .host_str()
+        .ok_or(CdnHostRejection::Host)?
+        .to_ascii_lowercase();
     if host == "deezer.com"
         || host.ends_with(".deezer.com")
         || host == "dzcdn.net"
         || host.ends_with(".dzcdn.net")
     {
-        Some(host)
+        Ok(host)
     } else {
-        None
+        Err(CdnHostRejection::Host)
     }
+}
+
+/// Checks that a parsed URL is HTTPS on a Deezer-owned CDN or public asset
+/// host (`deezer.com` or `dzcdn.net` hosts and subdomains), without userinfo.
+pub fn allowed_cdn_host(url: &reqwest::Url) -> Option<String> {
+    classify_cdn_url(url).ok()
 }
 
 #[cfg(test)]
@@ -176,16 +211,55 @@ mod tests {
             None
         );
         assert_eq!(
-            allowed_public_asset_host(
+            allowed_cdn_host(
                 &reqwest::Url::parse("https://cdns-images.dzcdn.net/app-web.js").expect("url")
             ),
             Some("cdns-images.dzcdn.net".to_string())
         );
         assert_eq!(
-            allowed_public_asset_host(
-                &reqwest::Url::parse("https://example.test/app-web.js").expect("url")
-            ),
+            allowed_cdn_host(&reqwest::Url::parse("https://example.test/app-web.js").expect("url")),
             None
         );
+    }
+
+    #[test]
+    fn cdn_allowlist_accepts_deezer_and_dzcdn_hosts_only() {
+        for url in [
+            "https://cdns-content.deezer.com/file.mp3?token=abc",
+            "https://e-cdns-proxy-3.dzcdn.net/mobile/1/key",
+            "https://f-cdnt-stream.dzcdn.net/media/file",
+            "https://dzcdn.net/",
+        ] {
+            let parsed = reqwest::Url::parse(url).expect("url");
+            assert!(allowed_cdn_host(&parsed).is_some(), "url={url}");
+        }
+        let rejected = |url: &str, expected: CdnHostRejection| {
+            let parsed = reqwest::Url::parse(url).expect("url");
+            assert_eq!(classify_cdn_url(&parsed), Err(expected), "url={url}");
+            assert!(allowed_cdn_host(&parsed).is_none(), "url={url}");
+        };
+        rejected(
+            "http://e-cdns-proxy-3.dzcdn.net/mobile/1/key",
+            CdnHostRejection::Scheme,
+        );
+        rejected(
+            "https://e-cdns-proxy-3.dzcdn.net:8443/file.mp3",
+            CdnHostRejection::Port,
+        );
+        rejected(
+            "https://user:pass@e-cdns-proxy-3.dzcdn.net/file.mp3",
+            CdnHostRejection::Userinfo,
+        );
+        rejected(
+            "https://e-cdns-proxy-3.dzcdn.net@evil.test/file.mp3",
+            CdnHostRejection::Userinfo,
+        );
+        for url in [
+            "https://example.test/file.mp3",
+            "https://dzcdn.net.evil.test/file.mp3",
+            "https://notdzcdn.net/file.mp3",
+        ] {
+            rejected(url, CdnHostRejection::Host);
+        }
     }
 }
