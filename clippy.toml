@@ -1,5 +1,11 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+# `windows-link` 0.2.1 (via mio/windows-sys 0.61.2) and 0.101.0 (direct tokio 1.55
+# Windows-only dependency) cannot be unified; `getrandom` 0.2 (existing proptest stack)
+# and 0.4 (rand 0.10 used by the Deezer HTTP retry jitter); `windows-sys` 0.52 (tempfile)
+# and 0.61 (tokio/mio) remain split by their upstream requirements. ADR 0011 reviews such
+# duplicate transitive versions as warnings in `deny.toml`; the increment 4 PR records them.
+allowed-duplicate-crates = ["windows-link", "getrandom", "windows-sys"]
 # cast_possible_truncation is not allowed workspace-wide: at M4, use
 # #[expect(clippy::cast_possible_truncation, reason = "...")] inside deezly-audio only (ADR 0012).
 # too_many_lines is allowed only on test functions, per site, with a reason (ADR 0012).
