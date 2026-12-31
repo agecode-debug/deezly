@@ -47,6 +47,17 @@ impl fmt::Debug for SecretBuffer {
     }
 }
 
+/// Whether an unexpected EOF from the decoder is accepted as the end of a
+/// deliberately bounded prefix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EofPolicy {
+    /// Any decoder read error, including unexpected EOF, fails the decode.
+    #[cfg(test)]
+    RejectTruncated,
+    /// Unexpected EOF ends the decode when at least one audio sample was decoded.
+    AcceptTruncatedPrefix,
+}
+
 /// Safe decode observations (no audio content).
 pub struct DecodeSummary {
     /// Audio packets decoded.
@@ -61,10 +72,17 @@ pub struct DecodeSummary {
     pub duration_seconds: Option<f64>,
     /// Codec identifier from Symphonia.
     pub codec: String,
+    /// True when the bounded prefix ended with an unexpected EOF after audio
+    /// packets were decoded (the stream was truncated by the probe range).
+    pub prefix_truncated: bool,
 }
 
 /// Decodes an in-memory audio buffer with Symphonia; returns counts only.
-pub fn decode_in_memory(buffer: SecretBuffer, format_hint: &str) -> Result<DecodeSummary, String> {
+pub fn decode_in_memory(
+    buffer: SecretBuffer,
+    format_hint: &str,
+    eof_policy: EofPolicy,
+) -> Result<DecodeSummary, String> {
     let mss = MediaSourceStream::new(Box::new(Cursor::new(buffer)), Default::default());
     let mut hint = Hint::new();
     if !format_hint.is_empty() {
@@ -102,6 +120,7 @@ pub fn decode_in_memory(buffer: SecretBuffer, format_hint: &str) -> Result<Decod
 
     let mut packets = 0u64;
     let mut samples = 0u64;
+    let mut prefix_truncated = false;
     loop {
         match format.next_packet() {
             Ok(Some(packet)) => {
@@ -119,6 +138,13 @@ pub fn decode_in_memory(buffer: SecretBuffer, format_hint: &str) -> Result<Decod
                 samples += decoded as u64;
             }
             Ok(None) => break,
+            Err(symphonia::core::errors::Error::IoError(error))
+                if eof_policy == EofPolicy::AcceptTruncatedPrefix
+                    && error.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                prefix_truncated = true;
+                break;
+            }
             Err(error) => return Err(format!("audio stream read error: {error}")),
         }
     }
@@ -137,6 +163,7 @@ pub fn decode_in_memory(buffer: SecretBuffer, format_hint: &str) -> Result<Decod
         channels,
         duration_seconds,
         codec,
+        prefix_truncated,
     })
 }
 
@@ -150,6 +177,47 @@ mod tests {
         assert_eq!(format!("{buffer:?}"), "[REDACTED audio bytes]");
         assert_eq!(buffer.len(), 21);
         assert_eq!(buffer.as_slice(), b"synthetic-audio-bytes");
-        assert!(decode_in_memory(SecretBuffer::new(vec![0u8; 64]), "mp3").is_err());
+        assert!(
+            decode_in_memory(
+                SecretBuffer::new(vec![0u8; 64]),
+                "mp3",
+                EofPolicy::RejectTruncated
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn truncated_prefix_eof_is_accepted_only_after_samples() {
+        // Synthetic 440 Hz tone fixture generated for the local provider tests.
+        let full: &[u8] =
+            include_bytes!("../../../crates/deezly-provider-local/tests/fixtures/dawn.flac");
+        let truncated = &full[..full.len() - 3];
+        let accepted = decode_in_memory(
+            SecretBuffer::new(truncated.to_vec()),
+            "flac",
+            EofPolicy::AcceptTruncatedPrefix,
+        )
+        .expect("truncated prefix accepted after decoded samples");
+        assert!(accepted.prefix_truncated);
+        assert!(accepted.packets > 0);
+        assert!(accepted.samples > 0);
+
+        let strict = decode_in_memory(
+            SecretBuffer::new(truncated.to_vec()),
+            "flac",
+            EofPolicy::RejectTruncated,
+        );
+        assert!(strict.is_err());
+
+        let header_only = &full[..42];
+        assert!(
+            decode_in_memory(
+                SecretBuffer::new(header_only.to_vec()),
+                "flac",
+                EofPolicy::AcceptTruncatedPrefix,
+            )
+            .is_err()
+        );
     }
 }
