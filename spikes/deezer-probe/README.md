@@ -1,0 +1,165 @@
+# deezer-probe — isolated M3 live verification probe
+
+Isolated spike (AGENT.md R9; not a workspace member, not built by CI) for the dated
+M3 live verification gate of ADR 0015. It checks the prior-art Deezer surface against
+the live service with the maintainer's own paid account, under the M3-R2 protocol.
+
+**It is not product code.** No line of this crate is compiled into Deezly. Its
+observations feed `docs/verification/m3-live-check.md`,
+`docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum.
+
+## Rules enforced by the probe
+
+- ARL: read only through `KeychainCredentialStore` (service `app.deezly.music.credentials`,
+  account `deezer.session_cookie`); held in memory in `Zeroizing<String>`; never printed,
+  never in the transcript. After a usable credential is loaded, the Keychain item is
+  deleted at exit, including Ctrl+C, and its absence is checked. An empty or non-UTF-8
+  stored item is refused with exit code 2 and left for the maintainer to replace.
+- No secret in the transcript: no ARL, `api_token`, `user_token`, `license_token`,
+  `track_token`, user id, e-mail, playlist/track title, signed URL, audio byte or key
+  byte. The transcript contains only statuses, booleans, field names, counts, host
+  names, short sanitized error codes, and the public SHA-256 fingerprint of the runtime
+  master key.
+- Key material: extracted at runtime from the public web-player bundle served by
+  `www.deezer.com` / `dzcdn.net`, matched by shape and length, never persisted or
+  printed; only its SHA-256 fingerprint is printed for pinning.
+- Network: HTTPS only, no redirects, no cookie jar, connect timeout 5 s, total timeout
+  20 s. All non-CDN calls share one token bucket (sustained 1 request/s, burst 5).
+  CDN ranged GETs are sequential (one in flight), without cookie, bounded to 64 MiB.
+  Every URL host is checked before use: `deezer.com` for CDN and media endpoint,
+  `api.deezer.com` for the public catalogue, `deezer.com` / `dzcdn.net` for public
+  assets. A media endpoint or CDN source outside these lists produces a `FINDING` and
+  stops the run; bundle URLs on hosts outside the asset list are skipped and, if none
+  remains, recorded as a `FAIL` on `key.bundle` with the skipped host names.
+- Account writes: only with `--allow-writes` (decision M3-R2). Without it the run is
+  read-only and records gaps. With it the probe:
+  - creates one temporary private playlist named `Deezly probe`, exercises
+    `playlist.update`, `playlist.addSongs`, `playlist.getSongs`, `playlist.deleteSongs`
+    and `playlist.delete` on it, checks that it is no longer listed, and reports a
+    `FINDING` if it is still listed or deletion failed without confirmed absence (a
+    `GAP` when delete reported ok but absence could not be read);
+  - toggles one known track in favourites (`favorite_song.add` / `favorite_song.remove`)
+    and restores the prior state, verifying both states through the loved-tracks list;
+  - sends one `log.listen` transition report (skip after 1 s) and records that the
+    server qualification threshold is not observable from one report.
+  No write is retried; the favourites setter is the only extra restore attempt on a
+  state mismatch, and it is idempotent. Only the final favourites verification read
+  is retried once. Ctrl+C is honoured at the next safe boundary (at most the current
+  request timeout): a started write phase always finishes its delete and restoration
+  before stopping, and no new write or mutation starts after the signal.
+- Never provokes HTTP 429/503; the rate-limit response shape is recorded as a `GAP`.
+- `session.expiry_signal` passes only on a strong anonymous signal (HTTP 401/403, a
+  zero anonymous user id, or an explicit auth error code); other non-2xx responses
+  are `FAIL` and ambiguous bodies are `GAP` with the observed code.
+
+## Prerequisites
+
+- macOS, Rust 1.101.0 toolchain, network access to Deezer.
+- A paid Deezer account whose session cookie (ARL) is available from a browser
+  session you own.
+- Store the ARL in the macOS Keychain **interactively** so it stays out of shell
+  history and process arguments:
+
+```sh
+/usr/bin/security add-generic-password -U -s app.deezly.music.credentials -a deezer.session_cookie -w
+```
+
+Type the ARL when prompted. Do not pass it as a command-line argument, do not save
+it in a file, and do not paste it in chat. The probe deletes this item at exit. If
+cleanup fails, it prints the fallback command:
+
+```sh
+/usr/bin/security delete-generic-password -s app.deezly.music.credentials -a deezer.session_cookie
+```
+
+## Run
+
+From the repository root:
+
+```sh
+cd spikes/deezer-probe
+cargo test --offline          # offline unit tests, no network, no Keychain
+cargo build --release --offline
+./target/release/deezer-probe --help
+
+# Read-only run (no account mutation):
+./target/release/deezer-probe
+
+# Run with the approved M3-R2 account writes:
+./target/release/deezer-probe --allow-writes
+```
+
+Options:
+
+- `--track-id <id>`: known public track used for metadata, playback and favourites
+  checks (default `3135556`).
+- `--allow-writes`: enables the bounded account writes described above.
+- `--help`: usage.
+
+Exit codes: `0` when `RESULT | PASS` (gaps are allowed and listed), `1` when
+`RESULT | FAIL` (at least one failed check or guardrail finding), `2` on usage or
+credential errors, `130` on Ctrl+C. After a usable credential is loaded, the Keychain
+item is deleted before exit, including Ctrl+C.
+
+The run takes roughly 30–90 s because every API call passes the shared 1 request/s
+bucket. Do not run other Deezer clients in parallel.
+
+## Transcript and redaction
+
+Each line has one of these shapes:
+
+```text
+CHECK | item | PASS/FAIL | details
+FINDING | item | details
+GAP | item | details
+INFO | item | details
+RESULT | PASS/FAIL | failures=.. findings=.. gaps=..
+```
+
+The transcript is safe to paste in chat: it should contain no ARL, token, signed URL,
+user data or key byte. If a line unexpectedly shows a secret, stop and do not paste
+it; report only the line name.
+
+At the end, check the `## Cleanup` section: it must show
+`CHECK | keychain.delete | PASS | item_absent_after_exit=true`. Also confirm that no
+`FINDING` line appears.
+
+## ADR 0015 verification items
+
+| ADR 0015 item | Transcript item(s) | Notes |
+|---|---|---|
+| Gateway methods and parameters: session and user data | `session.user_data`, `plan.paid`, `endpoint.media_url` | checks method, query parameters, cookie-only-on-authenticated-call, `USER_ID`, `OFFER_NAME`, tokens presence only, `URL_MEDIA` host/path |
+| Session-expiry signal | `session.expiry_signal` | anonymous `deezer.getUserData` without cookie compared with the authenticated call |
+| Entitlement fields | `entitlement.fields`, `entitlement.values`, `entitlement.playback` | presence of `web_streaming`, `web_hq`, `web_lossless`, `license_token`, `expiration_timestamp`, `license_country`, `audio_quality_default_preset`, `too_many_devices`, `ads_audio`; values as booleans only |
+| Media endpoint discovery | `endpoint.media_url` | `URL_MEDIA` must be HTTPS `media.deezer.com/v1/get_url`; otherwise `FINDING` and stop |
+| Account library reads | `library.playlists`, `library.artists`, `library.favourites`, `library.song_data` | `deezer.pageProfile` tabs, `playlist.getSongs` on loved tracks, `song.getData` with `TRACK_TOKEN`/`FALLBACK`/`GAIN` presence; counts only |
+| Public catalogue | `public.track`, `public.search` | `api.deezer.com` without cookie; unavailable is recorded as a gap, never a private fallback |
+| Key location, matcher, fingerprint | `key.bundle`, `key.extraction` | explore page → `app-web*.js` on an allowed asset host → matcher matches counts → SHA-256 fingerprint of the runtime key |
+| Media request and response shape | `media.get_url.<FORMAT>` | one call per entitled format (`MP3_128`, `MP3_320`, `FLAC`), only entitled formats requested; checks `media_type=FULL`, `cipher=BF_CBC_STRIPE`, returned format, sources host, `nbf`/`exp`; refusals recorded per format |
+| CDN ranged GET and headers | `cdn.range`, `cdn.seek_range` | no cookie, `Range`, `206`, `Content-Range` match, total size; seek range aligned on block 3 (`6144–12287`) |
+| Decryption layout on a real track | `decrypt.layout` | MD5-hex of track id folded with runtime key, 2 KiB blocks, every third block encrypted, fixed IV `00 01 02 03 04 05 06 07`, per-block reset; 128 KiB prefix decrypted in memory and decoded by Symphonia (counts and codec only) |
+| Seek alignment | `decrypt.seek_align` | aligned 6 KiB block decrypted from block index 3, compared with the same slice of the full-prefix decryption |
+| Account library writes (`--allow-writes`) | `writes.playlist`, `writes.favourites` | bounded writes of M3-R2; prior state verified and restored |
+| Listen report call (`--allow-writes`) | `listen.report`, `listen.threshold` | one transition report; server threshold recorded as a gap |
+| Rate-limit responses | `rate_limit.responses` | always a `GAP`: not provoked under the guardrails |
+| Keychain deletion | `keychain.delete` | item absent after exit, including Ctrl+C |
+
+Without `--allow-writes`, the transcript contains the read-only gaps
+(`writes.playlist`, `writes.favourites`, `listen.report`) plus the always-present
+`rate_limit.responses` gap; a normal read-only run ends with `RESULT | PASS` and
+exit code `0`.
+
+A `FINDING` means a guardrail or allowed-surface assumption was contradicted
+(host outside the allowlist, `media_type` other than `FULL`, cipher other than
+`BF_CBC_STRIPE`, leftover account write). The probe stops before further writes
+and the M3 gate stops for review (R3, R12).
+
+## After the run
+
+1. Check `RESULT` and the `## Cleanup` section.
+2. Paste the full redacted transcript in the maintainer session.
+3. Verify the Keychain item is gone (exit code 44 means absent):
+   `/usr/bin/security find-generic-password -s app.deezly.music.credentials -a deezer.session_cookie >/dev/null; echo $?`
+4. The session records the dated results in `docs/verification/m3-live-check.md`,
+   `docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum,
+   then continues with the Deezer provider increments.
