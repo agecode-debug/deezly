@@ -6,7 +6,13 @@ the live service with the maintainer's own paid account, under the M3-R2 protoco
 
 **It is not product code.** No line of this crate is compiled into Deezly. Its
 observations feed `docs/verification/m3-live-check.md`,
-`docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum.
+`docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum
+(`docs/compliance/deezer.md` §11).
+
+**Status (2026-12-31):** the live gate passed with the maintainer's paid account:
+the read-only run (`failures=0 findings=0 gaps=4`) and the `--allow-writes` run
+(`failures=0 findings=0 gaps=2`) both ended `RESULT | PASS`; the Keychain item was
+absent after each exit.
 
 ## Rules enforced by the probe
 
@@ -188,6 +194,6 @@ and the M3 gate stops for review (R3, R12).
 2. Paste the full redacted transcript in the maintainer session.
 3. Verify the Keychain item is gone (exit code 44 means absent):
    `/usr/bin/security find-generic-password -s app.deezly.music.credentials -a deezer.session_cookie >/dev/null; echo $?`
-4. The session records the dated results in `docs/verification/m3-live-check.md`,
-   `docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum,
-   then continues with the Deezer provider increments.
+4. The dated results are recorded in `docs/verification/m3-live-check.md`,
+   `docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum
+   (`docs/compliance/deezer.md` §11); M3 continues with the Deezer provider increments.
