@@ -321,11 +321,24 @@ checksum = "759826d540d3707afbe81a6bf65c19d99a57c83859d0b79679db04f0513c2a92"
 name = "deezly-app"
 version = "0.1.0"
 dependencies = [
+ "blowfish",
+ "cbc",
  "deezly-domain",
+ "deezly-keychain",
+ "deezly-provider-deezer",
  "deezly-provider-fake",
  "deezly-provider-local",
  "deezly-store",
+ "httpmock",
+ "md-5",
  "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

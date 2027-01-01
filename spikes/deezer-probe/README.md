@@ -12,7 +12,9 @@ observations feed `docs/verification/m3-live-check.md`,
 **Status (2026-12-31):** the live gate passed with the maintainer's paid account:
 the read-only run (`failures=0 findings=0 gaps=4`) and the `--allow-writes` run
 (`failures=0 findings=0 gaps=2`) both ended `RESULT | PASS`; the Keychain item was
-absent after each exit.
+absent after each exit. The 2026-12-31 run decoded only a 128 KiB prefix. The
+`--full-track` mode (2027-01-01) adds the complete-track in-memory check required
+by M3-R1; its dated live run is pending.
 
 ## Rules enforced by the probe
 
@@ -106,6 +108,9 @@ cargo build --release --offline --manifest-path spikes/deezer-probe/Cargo.toml
 # Read-only run (no account mutation):
 ./spikes/deezer-probe/target/release/deezer-probe
 
+# Read-only M3-R1 complete-track check (adds playback.full_track):
+./spikes/deezer-probe/target/release/deezer-probe --full-track
+
 # Run with the approved M3-R2 account writes:
 ./spikes/deezer-probe/target/release/deezer-probe --allow-writes
 ```
@@ -114,6 +119,13 @@ Options:
 
 - `--track-id <id>`: known public track used for metadata, playback and favourites
   checks (default `3135556`).
+- `--full-track`: after the 128 KiB prefix checks, fetch the complete track in
+  sequential 256 KiB CDN ranges, bound it to 64 MiB in memory, decrypt the whole
+  stream in memory and strictly decode every frame (no truncated-EOF acceptance).
+  Prints `CHECK | playback.full_track | PASS | ...` with only format identifier,
+  total bytes, range count, packet/sample counts and duration. Read-only. A skipped
+  or failed full-track check is recorded as `FAIL | playback.full_track`, so a
+  `--full-track` run that ends `RESULT | PASS` contains the complete-track check.
 - `--allow-writes`: enables the bounded account writes described above.
 - `--store-credential`: reads a 192-character hexadecimal ARL from stdin and stores
   it in the macOS Keychain through `KeychainCredentialStore`; exits without network
@@ -171,7 +183,7 @@ Deezer website data, sign in again and copy the single `arl` cookie (domain
 | Key location, matcher, fingerprint | `key.bundle`, `key.extraction` | explore page → `app-web*.js` on an allowed asset host → matcher matches counts → SHA-256 fingerprint of the runtime key |
 | Media request and response shape | `media.get_url.<FORMAT>` | one call per entitled format (`MP3_128`, `MP3_320`, `FLAC`), only entitled formats requested; checks `media_type=FULL`, `cipher=BF_CBC_STRIPE`, returned format, sources on HTTPS `deezer.com` / `dzcdn.net` hosts, `nbf`/`exp`; refusals recorded per format |
 | CDN ranged GET and headers | `cdn.range`, `cdn.seek_range` | no cookie, `Range`, `206`, `Content-Range` match, total size; seek range aligned on block 3 (`6144–12287`) |
-| Decryption layout on a real track | `decrypt.layout` | MD5-hex of track id folded with runtime key, 2 KiB blocks, every third block encrypted, fixed IV `00 01 02 03 04 05 06 07`, per-block reset; 128 KiB prefix decrypted in memory and decoded by Symphonia (counts and codec only); an unexpected EOF at the end of the truncated prefix is accepted only after audio samples were decoded |
+| Decryption layout on a real track | `decrypt.layout`, `playback.full_track` (`--full-track`) | MD5-hex of track id folded with runtime key, 2 KiB blocks, every third block encrypted, fixed IV `00 01 02 03 04 05 06 07`, per-block reset; 128 KiB prefix decrypted in memory and decoded by Symphonia (counts and codec only); an unexpected EOF at the end of the truncated prefix is accepted only after audio samples were decoded. With `--full-track`, the complete stream is fetched in bounded ranges, decrypted in memory and strictly decoded to the end (complete-track evidence for M3-R1) |
 | Seek alignment | `decrypt.seek_align` | aligned 6 KiB block decrypted from block index 3, compared with the same slice of the full-prefix decryption |
 | Account library writes (`--allow-writes`) | `writes.playlist`, `writes.favourites` | bounded writes of M3-R2; prior state verified and restored |
 | Listen report call (`--allow-writes`) | `listen.report`, `listen.threshold` | one transition report; server threshold recorded as a gap |
@@ -181,7 +193,11 @@ Deezer website data, sign in again and copy the single `arl` cookie (domain
 Without `--allow-writes`, the transcript contains the read-only gaps
 (`writes.playlist`, `writes.favourites`, `listen.report`) plus the always-present
 `rate_limit.responses` gap; a normal read-only run ends with `RESULT | PASS` and
-exit code `0`.
+exit code `0`. With `--full-track` (without `--allow-writes`), the transcript also
+contains `CHECK | playback.full_track | PASS | ...`; keep this transcript for the
+M3-R1 full-track evidence. A `--full-track` run may take longer because the whole
+track is fetched sequentially in 256 KiB ranges (at most 64 MiB, a few hundred
+requests for a lossless track).
 
 A `FINDING` means a guardrail or allowed-surface assumption was contradicted
 (host outside the allowlist, `media_type` other than `FULL`, cipher other than
@@ -197,3 +213,6 @@ and the M3 gate stops for review (R3, R12).
 4. The dated results are recorded in `docs/verification/m3-live-check.md`,
    `docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum
    (`docs/compliance/deezer.md` §11); M3 continues with the Deezer provider increments.
+5. For the M3-R1 full-track evidence, paste the read-only `--full-track` transcript
+   with its `CHECK | playback.full_track | PASS` line and cleanup section; record it
+   in `docs/verification/m3-live-check.md` and `docs/verification/m3-report.md`.

@@ -76,3 +76,18 @@ Read-only and `--allow-writes` runs produced the same results unless noted. `RES
 - `docs/research/2026-12-30-deezer-live-verification.md` — verified protocol facts and observations from the live service.
 - `docs/compliance/deezer.md` §11 — dated addendum listing the verified minimal private surface and confirming the classifications.
 - This record closes the live verification gate of M3 increment 3; increment 4 (Deezer provider session, catalogue, search, account library, rate limiter) is the next action.
+
+## 7. Pending M3-R1 complete-track live check (2027-01-01)
+
+- The 2026-12-31 paid-account runs above decoded a 128 KiB FLAC prefix only; complete-track in-memory decryption is required for M3 exit criterion 6 under decision M3-R1.
+- On 2027-01-01 the isolated probe gained a read-only `--full-track` mode (`spikes/deezer-probe/README.md`; offline probe suite 39 tests, fmt, clippy `-D warnings`, release build pass). It reuses the verified 128 KiB prefix total, fetches the complete stream in sequential 256 KiB CDN ranges bounded to 64 MiB, validates every `Content-Range` and constant total, decrypts in memory and strictly decodes every frame (`EofPolicy::RejectTruncated`). A skipped or failed check records `FAIL | playback.full_track`; it prints only format identifier, total bytes, range count, packet/sample counts and duration.
+- **Status: awaiting maintainer run (decision M3-R6).** The agent made no live request and handled no secret. Run in your own terminal with your paid account and no `--allow-writes`:
+
+```sh
+read -rs ARL
+printf '%s' "$ARL" | ./spikes/deezer-probe/target/release/deezer-probe --store-credential
+unset ARL
+./spikes/deezer-probe/target/release/deezer-probe --full-track
+```
+
+- Acceptance for recording: `RESULT | PASS`, `CHECK | playback.full_track | PASS` with `full_decode=ok strict_eof=true`, `CHECK | keychain.delete | PASS | item_absent_after_exit=true`, no `FINDING`, and no secret in the transcript. When the maintainer pastes the redacted transcript, record the dated result in new subsections here and in `docs/verification/m3-report.md`; until then M3 stays awaiting validation and is not closed.

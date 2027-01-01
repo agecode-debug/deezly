@@ -43,11 +43,13 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Parsed {
     let mut allow_writes = false;
     let mut store_credential = false;
     let mut track_id = DEFAULT_TRACK_ID;
+    let mut full_track = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => return Parsed::Help,
             "--store-credential" => store_credential = true,
             "--allow-writes" => allow_writes = true,
+            "--full-track" => full_track = true,
             "--track-id" => {
                 let Some(raw) = args.next() else {
                     return Parsed::Error("--track-id requires a value");
@@ -71,7 +73,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Parsed {
         }
     }
     if store_credential {
-        if allow_writes || track_id != DEFAULT_TRACK_ID {
+        if allow_writes || full_track || track_id != DEFAULT_TRACK_ID {
             return Parsed::Error("--store-credential cannot be combined with other options");
         }
         return Parsed::StoreCredential;
@@ -79,6 +81,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Parsed {
     Parsed::Run(Config {
         allow_writes,
         track_id,
+        full_track,
     })
 }
 
@@ -86,7 +89,7 @@ fn print_usage() {
     println!("deezer-probe - isolated Deezer live verification probe (M3, ADR 0015)");
     println!();
     println!(
-        "Usage: deezer-probe [--allow-writes] [--track-id <id>] [--store-credential] [--help]"
+        "Usage: deezer-probe [--allow-writes] [--full-track] [--track-id <id>] [--store-credential] [--help]"
     );
     println!();
     println!("Options:");
@@ -94,6 +97,12 @@ fn print_usage() {
     println!("                    playlist 'Deezly probe' (created, modified, deleted), one");
     println!("                    known track added/removed in favourites with prior state");
     println!("                    restored, and one log.listen transition report.");
+    println!("  --full-track      Also fetch the complete track in memory (bounded to 64 MiB),");
+    println!("                    decrypt it and decode every frame strictly before exit (M3-R1");
+    println!(
+        "                    full-track live check). Read-only; runs after the 128 KiB prefix"
+    );
+    println!("                    checks. Prints only lengths, counts and format identifiers.");
     println!("  --track-id <id>   Known Deezer track id (default {DEFAULT_TRACK_ID}).");
     println!("  --store-credential");
     println!("                    Read a 192-character hexadecimal ARL from stdin and store it");
@@ -385,6 +394,24 @@ mod tests {
                 .map(String::from),
         );
         assert!(matches!(combined, Parsed::Error(_)));
+        let combined_full = parse_args(
+            ["--full-track", "--store-credential"]
+                .into_iter()
+                .map(String::from),
+        );
+        assert!(matches!(combined_full, Parsed::Error(_)));
+    }
+
+    #[test]
+    fn parse_full_track_mode_is_read_only_by_default() {
+        match parse_args(["--full-track"].into_iter().map(String::from)) {
+            Parsed::Run(config) => {
+                assert!(config.full_track);
+                assert!(!config.allow_writes);
+                assert_eq!(config.track_id, DEFAULT_TRACK_ID);
+            }
+            _ => panic!("expected a read-only full-track run"),
+        }
     }
 
     #[test]

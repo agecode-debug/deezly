@@ -94,6 +94,16 @@ pub struct QualityOption {
     pub state: ActionState,
 }
 
+/// Complete presentation data for a provider profile: action availability and
+/// quality options.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderPresentation {
+    /// Every action with its availability, in [`Action::ALL`] order.
+    pub actions: Vec<(Action, ActionState)>,
+    /// Declared quality tiers with their availability.
+    pub qualities: Vec<QualityOption>,
+}
+
 /// Returns the availability of `action` for the given capabilities.
 ///
 /// An unsupported capability hides the action with [`REASON_UNSUPPORTED`]; a
@@ -122,6 +132,20 @@ pub fn action_availability(capabilities: &Capabilities) -> Vec<(Action, ActionSt
         .into_iter()
         .map(|action| (action, action_state(capabilities, action)))
         .collect()
+}
+
+/// Builds the presentation data for a provider profile from its declared
+/// capabilities and entitled quality identifiers, without naming any concrete
+/// provider (REQ-103, REQ-106, REQ-307).
+#[must_use]
+pub fn provider_presentation(
+    capabilities: &Capabilities,
+    entitled_quality_ids: &[&str],
+) -> ProviderPresentation {
+    ProviderPresentation {
+        actions: action_availability(capabilities),
+        qualities: visible_qualities(capabilities, entitled_quality_ids),
+    }
 }
 
 /// Returns the quality options for the listener.
