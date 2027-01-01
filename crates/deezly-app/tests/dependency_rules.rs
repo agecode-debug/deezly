@@ -190,9 +190,32 @@ fn only_app_depends_on_provider_implementations() {
     let app_dependencies = dependency_names(app, None);
     assert!(app_dependencies.contains("deezly-provider-fake"));
     assert!(app_dependencies.contains("deezly-provider-local"));
+    assert!(app_dependencies.contains("deezly-provider-deezer"));
+    assert!(app_dependencies.contains("deezly-store"));
+    assert!(app_dependencies.contains("deezly-keychain"));
     assert!(!app_dependencies.contains("deezly-ui"));
     assert!(!app_dependencies.contains("egui"));
     assert!(!app_dependencies.contains("eframe"));
+}
+
+#[test]
+fn only_app_wires_store_and_keychain_implementations() {
+    let metadata = metadata();
+    for package in packages(&metadata) {
+        let crate_name = package["name"].as_str().unwrap();
+        if crate_name == "deezly-app" {
+            continue;
+        }
+        for kind in [None, Some("build"), Some("dev")] {
+            for dependency in deps_of(package, kind) {
+                let name = dependency["name"].as_str().unwrap();
+                assert!(
+                    !matches!(name, "deezly-store" | "deezly-keychain"),
+                    "{crate_name} must not depend on {name}; only deezly-app wires implementations"
+                );
+            }
+        }
+    }
 }
 
 #[test]

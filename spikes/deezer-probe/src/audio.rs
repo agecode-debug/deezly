@@ -51,8 +51,8 @@ impl fmt::Debug for SecretBuffer {
 /// deliberately bounded prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EofPolicy {
-    /// Any decoder read error, including unexpected EOF, fails the decode.
-    #[cfg(test)]
+    /// Any decoder read error, including unexpected EOF, fails the decode;
+    /// used for a complete track fetched in memory.
     RejectTruncated,
     /// Unexpected EOF ends the decode when at least one audio sample was decoded.
     AcceptTruncatedPrefix,
@@ -185,6 +185,21 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn complete_fixture_decodes_strictly() {
+        let full: &[u8] =
+            include_bytes!("../../../crates/deezly-provider-local/tests/fixtures/dawn.flac");
+        let summary = decode_in_memory(
+            SecretBuffer::new(full.to_vec()),
+            "flac",
+            EofPolicy::RejectTruncated,
+        )
+        .expect("complete fixture decodes strictly");
+        assert!(!summary.prefix_truncated);
+        assert!(summary.packets > 0);
+        assert!(summary.samples > 0);
     }
 
     #[test]

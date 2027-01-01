@@ -8,12 +8,26 @@ publish = false
 
 [dependencies]
 deezly-domain = { path = "../deezly-domain", version = "0.1.0" }
+deezly-keychain = { path = "../deezly-keychain", version = "0.1.0" }
+deezly-provider-deezer = { path = "../deezly-provider-deezer", version = "0.1.0" }
 deezly-provider-fake = { path = "../deezly-provider-fake", version = "0.1.0" }
 deezly-provider-local = { path = "../deezly-provider-local", version = "0.1.0" }
+deezly-store = { path = "../deezly-store", version = "0.1.0" }
+thiserror.workspace = true
+tokio-util.workspace = true
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["fmt", "std"] }
 
 [dev-dependencies]
-deezly-store = { path = "../deezly-store", version = "0.1.0" }
+blowfish = "=0.10.0"
+cbc = { version = "=0.2.1", features = ["alloc", "block-padding"] }
+deezly-keychain = { path = "../deezly-keychain", version = "0.1.0", features = ["testing"] }
+httpmock = "=0.9.1"
+md-5 = "=0.11.0"
 serde_json.workspace = true
+sha2 = "=0.11.3"
+tempfile = "3.27.0"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "test-util", "time"] }
 
 [lints]
 workspace = true

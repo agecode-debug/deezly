@@ -4,8 +4,11 @@
 use std::fmt;
 use std::sync::Arc;
 
+use deezly_domain::credential::CredentialStore;
+use deezly_domain::error::ProviderError;
 use deezly_domain::provider::MusicProvider;
 use deezly_domain::store::LibraryIndex;
+use deezly_provider_deezer::{DeezerConfig, DeezerProvider};
 use deezly_provider_fake::FakeProvider;
 use deezly_provider_local::LocalProvider;
 
@@ -38,18 +41,73 @@ impl ProviderEntry {
     }
 }
 
-/// Returns the registered providers in display order.
+/// Registered providers in display order, with concrete handles for app
+/// services that need provider-specific operations.
+pub struct ProviderRegistry {
+    entries: Vec<ProviderEntry>,
+    local: Arc<LocalProvider>,
+    deezer: Arc<DeezerProvider>,
+}
+
+impl fmt::Debug for ProviderRegistry {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ids: Vec<&str> = self.entries.iter().map(|entry| entry.id.as_str()).collect();
+        formatter
+            .debug_struct("ProviderRegistry")
+            .field("ids", &ids)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ProviderRegistry {
+    /// Returns every registered provider in display order.
+    #[must_use]
+    pub fn entries(&self) -> &[ProviderEntry] {
+        &self.entries
+    }
+
+    /// Returns the provider entry with the given identifier, if registered.
+    #[must_use]
+    pub fn entry(&self, id: &str) -> Option<&ProviderEntry> {
+        self.entries.iter().find(|entry| entry.id == id)
+    }
+
+    /// Returns the file-backed local provider handle.
+    #[must_use]
+    pub const fn local(&self) -> &Arc<LocalProvider> {
+        &self.local
+    }
+
+    /// Returns the unofficial Deezer provider handle.
+    #[must_use]
+    pub const fn deezer(&self) -> &Arc<DeezerProvider> {
+        &self.deezer
+    }
+}
+
+/// Builds the registered providers: fake (tests and development), file-backed
+/// local library (through `index`) and the unofficial Deezer provider (through
+/// `credentials` and the injected `deezer_config`).
 ///
-/// Registration is the only place concrete providers are named (ADR 0002
-/// rule 4): adding a provider adds its crate, one dependency line in
-/// `deezly-app/Cargo.toml`, and one entry in this list. The fake provider
-/// serves tests and development; the local provider serves the file-backed
-/// local library through `index` (M3). The Deezer provider joins this list at
-/// increment 6 of M3.
-#[must_use]
-pub fn registered_providers(index: Arc<dyn LibraryIndex>) -> Vec<ProviderEntry> {
-    vec![
-        ProviderEntry::new(Arc::new(FakeProvider::new())),
-        ProviderEntry::new(Arc::new(LocalProvider::new(index))),
-    ]
+/// Registration is the only place concrete providers are constructed (ADR 0002
+/// rule 4). The Deezer provider performs no network request until an operation
+/// needs a session.
+pub fn registered_providers(
+    index: Arc<dyn LibraryIndex>,
+    credentials: Arc<dyn CredentialStore>,
+    deezer_config: DeezerConfig,
+) -> Result<ProviderRegistry, ProviderError> {
+    let fake = Arc::new(FakeProvider::new());
+    let local = Arc::new(LocalProvider::new(index));
+    let deezer = Arc::new(DeezerProvider::new(deezer_config, credentials)?);
+    let entries = vec![
+        ProviderEntry::new(fake),
+        ProviderEntry::new(Arc::clone(&local) as Arc<dyn MusicProvider>),
+        ProviderEntry::new(Arc::clone(&deezer) as Arc<dyn MusicProvider>),
+    ];
+    Ok(ProviderRegistry {
+        entries,
+        local,
+        deezer,
+    })
 }

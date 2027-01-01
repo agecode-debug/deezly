@@ -15,8 +15,9 @@ use zeroize::Zeroizing;
 use crate::audio::{self, SecretBuffer};
 use crate::crypto::{self, MasterKey};
 use crate::gateway::{
-    CdnResponse, Gateway, GwError, MEDIA_URL, MediaCallError, MediaGrant, MediaUrlCheck,
-    classify_media_url, envelope_error, sanitize_host, value_as_bool, value_to_i64,
+    CdnResponse, Gateway, GwError, MAX_CDN_BYTES, MEDIA_URL, MediaCallError, MediaGrant,
+    MediaUrlCheck, SignedSource, classify_media_url, envelope_error, sanitize_host, value_as_bool,
+    value_to_i64,
 };
 use crate::http::{allowed_cdn_host, build_client, probe_rate_limiter};
 use crate::key;
@@ -28,6 +29,9 @@ pub struct Config {
     pub allow_writes: bool,
     /// Known track used for metadata, playback and favourites checks.
     pub track_id: i64,
+    /// Also fetch, decrypt and strictly decode the complete track in memory
+    /// (M3-R1 full-track live check; read-only, bounded to 64 MiB).
+    pub full_track: bool,
 }
 
 struct Session {
@@ -111,15 +115,32 @@ pub async fn run(
     let track_token = track_token.as_ref().map(|token| token.as_str());
     let grant = media_checks(&mut gateway, recorder, &session, track_token).await;
     if recorder.findings() > 0 || is_cancelled(cancel) {
+        if config.full_track {
+            recorder.fail(
+                "playback.full_track",
+                "skipped: run stopped before playback checks",
+            );
+        }
         return;
     }
     let listen_format = grant.as_ref().map(|media| media.format.clone());
     if let Some(grant) = grant.as_ref() {
-        playback_checks(&gateway, recorder, master.as_ref(), grant, config.track_id).await;
+        playback_checks(
+            &gateway,
+            recorder,
+            master.as_ref(),
+            grant,
+            config.track_id,
+            config.full_track,
+        )
+        .await;
     } else {
         recorder.gap("cdn.range", "skipped: no media grant available");
         recorder.gap("decrypt.layout", "skipped: no media grant available");
         recorder.gap("decrypt.seek_align", "skipped: no media grant available");
+        if config.full_track {
+            recorder.fail("playback.full_track", "skipped: no media grant available");
+        }
     }
     if recorder.findings() > 0 || is_cancelled(cancel) {
         return;
@@ -896,6 +917,7 @@ async fn playback_checks(
     master: Option<&MasterKey>,
     grant: &MediaGrant,
     track_id: i64,
+    full_track: bool,
 ) {
     const PREFIX_LEN: usize = 128 * 1024;
     const REQUESTED_SEEK: u64 = 6_144;
@@ -904,6 +926,9 @@ async fn playback_checks(
 
     let Some(source) = grant.sources.first() else {
         recorder.fail("cdn.range", "source_count=0");
+        if full_track {
+            recorder.fail("playback.full_track", "skipped: source_count=0");
+        }
         return;
     };
     let prefix_end = (PREFIX_LEN as u64) - 1;
@@ -913,10 +938,14 @@ async fn playback_checks(
             recorder.fail("cdn.range", &format!("request_failed detail={detail}"));
             recorder.gap("decrypt.layout", "skipped: CDN range failed");
             recorder.gap("decrypt.seek_align", "skipped: CDN range failed");
+            if full_track {
+                recorder.fail("playback.full_track", "skipped: CDN range failed");
+            }
             return;
         }
     };
     record_range(recorder, "cdn.range", &prefix);
+    let prefix_total = prefix.total;
     let received = prefix.bytes.len();
     if received < seek_end as usize + 1 {
         recorder.gap(
@@ -927,6 +956,12 @@ async fn playback_checks(
             ),
         );
         recorder.gap("decrypt.seek_align", "skipped: prefix too short");
+        if full_track {
+            recorder.fail(
+                "playback.full_track",
+                &format!("skipped: prefix_too_short bytes={received}"),
+            );
+        }
         return;
     }
     let mut cipher_prefix = prefix.bytes;
@@ -975,6 +1010,12 @@ async fn playback_checks(
             "decrypt.seek_align",
             "skipped: runtime master key unavailable",
         );
+        if full_track {
+            recorder.fail(
+                "playback.full_track",
+                "skipped: runtime master key unavailable",
+            );
+        }
         return;
     };
     let track_key = crypto::derive_track_key(&track_id.to_string(), master);
@@ -982,6 +1023,9 @@ async fn playback_checks(
         Ok(plain) => SecretBuffer::new(plain),
         Err(error) => {
             recorder.fail("decrypt.layout", &format!("decrypt_failed detail={error}"));
+            if full_track {
+                recorder.fail("playback.full_track", "skipped: prefix decrypt failed");
+            }
             return;
         }
     };
@@ -1048,6 +1092,164 @@ async fn playback_checks(
             &format!("decoded=false detail={error}"),
         ),
     }
+
+    if full_track {
+        full_track_check(
+            gateway,
+            recorder,
+            FullTrackCheck {
+                source,
+                track_key: &track_key,
+                hint,
+                grant_format: &grant.format,
+                prefix_cipher: &cipher_prefix,
+                prefix_total,
+            },
+        )
+        .await;
+    }
+}
+
+struct FullTrackCheck<'a> {
+    source: &'a SignedSource,
+    track_key: &'a crypto::TrackKey,
+    hint: &'a str,
+    grant_format: &'a str,
+    prefix_cipher: &'a [u8],
+    prefix_total: Option<u64>,
+}
+
+async fn full_track_check(gateway: &Gateway, recorder: &mut Recorder, check: FullTrackCheck<'_>) {
+    const PREFIX_LEN: u64 = 128 * 1024;
+    let FullTrackCheck {
+        source,
+        track_key,
+        hint,
+        grant_format,
+        prefix_cipher,
+        prefix_total,
+    } = check;
+    let Some(total) = prefix_total else {
+        recorder.fail("playback.full_track", "detail=total_bytes_missing");
+        return;
+    };
+    let ranges = match full_track_ranges(total, PREFIX_LEN) {
+        Ok(ranges) => ranges,
+        Err(detail) => {
+            recorder.fail("playback.full_track", &format!("detail={detail}"));
+            return;
+        }
+    };
+    let Ok(total_usize) = usize::try_from(total) else {
+        recorder.fail("playback.full_track", "detail=total_bytes_too_large");
+        return;
+    };
+    if prefix_cipher.len() != PREFIX_LEN as usize {
+        recorder.fail(
+            "playback.full_track",
+            &format!(
+                "detail=prefix_len_mismatch prefix_bytes={}",
+                prefix_cipher.len()
+            ),
+        );
+        return;
+    }
+    let mut cipher_full = Vec::with_capacity(total_usize);
+    cipher_full.extend_from_slice(prefix_cipher);
+    for (index, (start, end)) in ranges.iter().enumerate() {
+        match gateway.cdn_range(source, *start, *end).await {
+            Ok(response) => {
+                if !response.range_matches() {
+                    recorder.fail(
+                        "playback.full_track",
+                        &format!(
+                            "detail=range_mismatch range_index={} requested_start={start} requested_end={end}",
+                            index + 1
+                        ),
+                    );
+                    return;
+                }
+                if response.total != Some(total) {
+                    recorder.fail(
+                        "playback.full_track",
+                        &format!("detail=total_changed range_index={}", index + 1),
+                    );
+                    return;
+                }
+                cipher_full.extend_from_slice(&response.bytes);
+            }
+            Err(error) => {
+                recorder.fail(
+                    "playback.full_track",
+                    &format!(
+                        "detail=range_failed range_index={} error={error}",
+                        index + 1
+                    ),
+                );
+                return;
+            }
+        }
+    }
+    if cipher_full.len() != total_usize {
+        recorder.fail(
+            "playback.full_track",
+            &format!(
+                "detail=length_mismatch expected={total_usize} actual={}",
+                cipher_full.len()
+            ),
+        );
+        return;
+    }
+    let plain = match crypto::decrypt_striped(&cipher_full, 0, 0, track_key) {
+        Ok(plain) => SecretBuffer::new(plain),
+        Err(_) => {
+            recorder.fail("playback.full_track", "detail=decrypt_failed");
+            return;
+        }
+    };
+    drop(cipher_full);
+    match audio::decode_in_memory(plain, hint, audio::EofPolicy::RejectTruncated) {
+        Ok(summary) => recorder.ok(
+            "playback.full_track",
+            &format!(
+                "format={} total_bytes={total} ranges={} cipher=BF_CBC_STRIPE decrypt=ok full_decode=ok strict_eof=true codec={} packets={} samples={} sample_rate={} channels={} duration_s={:.2}",
+                safe_token(grant_format),
+                ranges.len(),
+                safe_token(&summary.codec),
+                summary.packets,
+                summary.samples,
+                summary
+                    .sample_rate
+                    .map_or_else(|| "unknown".to_string(), |value| value.to_string()),
+                summary
+                    .channels
+                    .map_or_else(|| "unknown".to_string(), |value| value.to_string()),
+                summary.duration_seconds.unwrap_or(0.0)
+            ),
+        ),
+        Err(error) => recorder.fail(
+            "playback.full_track",
+            &format!("detail=decode_failed error={error}"),
+        ),
+    }
+}
+
+fn full_track_ranges(total: u64, prefix_len: u64) -> Result<Vec<(u64, u64)>, &'static str> {
+    const CHUNK_BYTES: u64 = 256 * 1024;
+    if total <= prefix_len {
+        return Err("total_not_larger_than_prefix");
+    }
+    if total > MAX_CDN_BYTES as u64 {
+        return Err("track_exceeds_64_mib_bound");
+    }
+    let mut ranges = Vec::new();
+    let mut start = prefix_len;
+    while start < total {
+        let end = (start + CHUNK_BYTES - 1).min(total - 1);
+        ranges.push((start, end));
+        start = end + 1;
+    }
+    Ok(ranges)
 }
 
 fn record_range(recorder: &mut Recorder, item: &str, response: &CdnResponse) {
@@ -1575,5 +1777,31 @@ mod tests {
         assert_eq!(safe_token("a-b_c"), "a-b_c");
         assert_eq!(safe_token("!"), "unknown");
         assert_eq!(safe_token(&"a".repeat(64)).len(), 24);
+    }
+
+    #[test]
+    fn full_track_ranges_cover_the_stream_in_bounded_chunks() {
+        const PREFIX: u64 = 128 * 1024;
+        assert_eq!(
+            full_track_ranges(PREFIX, PREFIX),
+            Err("total_not_larger_than_prefix")
+        );
+        assert_eq!(
+            full_track_ranges(MAX_CDN_BYTES as u64 + 1, PREFIX),
+            Err("track_exceeds_64_mib_bound")
+        );
+        let total = PREFIX + 300 * 1024;
+        let ranges = full_track_ranges(total, PREFIX).expect("ranges");
+        assert_eq!(ranges.len(), 2);
+        let mut next = PREFIX;
+        for (start, end) in &ranges {
+            assert_eq!(*start, next);
+            assert!(end >= start);
+            assert!(end - start < 256 * 1024);
+            next = end + 1;
+        }
+        assert_eq!(next, total);
+        assert_eq!(ranges[0], (PREFIX, PREFIX + 256 * 1024 - 1));
+        assert_eq!(ranges[1], (PREFIX + 256 * 1024, total - 1));
     }
 }
