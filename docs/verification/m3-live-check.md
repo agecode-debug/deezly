@@ -1,10 +1,10 @@
 # M3 Live Check — Deezer Paid-Account Probe
 
-- Date: 2026-12-31
-- Milestone: M3 — First real providers (Deezer primary), increment 3 — isolated live verification gate
+- Date: 2026-12-31 (updated 2027-01-01 with the M3-R6 complete-track run, §7)
+- Milestone: M3 — First real providers (Deezer primary), increment 3 — isolated live verification gate; M3-R6 complete-track check added 2027-01-01
 - Requirements: REQ-206, REQ-207, REQ-208, REQ-209, REQ-210, NFR-005; ADR 0015; decisions M3-R1, M3-R2
 - Machine: Mac17,3 (Apple M5, 24 GB RAM), macOS 27.2.1 (26B131), arm64 — reference Mac
-- Probe: `spikes/deezer-probe/` release binary built from `main` at `ff24144` (PR #26); offline suite 36 tests
+- Probe (2026-12-31 runs): `spikes/deezer-probe/` release binary built from `main` at `ff24144` (PR #26); offline suite 36 tests. The 2027-01-01 M3-R6 run used the increment 6 release binary and 39 offline tests (§7).
 - Account: the maintainer's own paid Deezer account; known public track `3135556`
 - Rule: R2, R3, R5, R6, AGENT.md §10.2 and §10.3. The maintainer ran the probe in their own terminal and pasted the redacted transcripts into the session; the agent sent no live request. This record contains no ARL, token, signed URL, user id, e-mail, title, audio byte or key byte.
 
@@ -66,7 +66,7 @@ Read-only and `--allow-writes` runs produced the same results unless noted. `RES
 - `URL_MEDIA` returned by `deezer.getUserData` is the HTTPS base `https://media.deezer.com` (`url_media_path_kind=base`), not the full endpoint. The probe validates the shape and still calls the fixed `https://media.deezer.com/v1/get_url`.
 - Signed media source hosts are on `dzcdn.net`: `cdnt-stream.dzcdn.net` was observed in the read-only run and `f-cdnt-stream.dzcdn.net` in the `--allow-writes` run. Both are HTTPS `dzcdn.net` subdomains; the probe rejects any other host, non-default port or userinfo.
 - `/usr/bin/security add-generic-password ... -w` truncates its input at 128 bytes (verified with a synthetic value in PR #23); the 192-character ARL is therefore stored through the probe's `--store-credential` mode using `KeychainCredentialStore`.
-- The probe decodes a 128 KiB prefix of the decrypted FLAC stream (bounded range and memory), not the complete 25 MB track: the prefix ends with the expected truncated EOF after 28 decoded packets. Complete-track decryption belongs to the provider playback path (M3 increment 5, M3-R1; sound output at M4).
+- The 2026-12-31 probe decoded a 128 KiB prefix of the decrypted FLAC stream (bounded range and memory), not the complete 25 MB track; complete-track in-memory decryption was then added to the isolated probe (`--full-track`) and passed live on 2027-01-01 (§7; sound output at M4).
 - The anonymous expiry surface returned no explicit error code: the observed expiry signal is the zero anonymous user id with no error envelope. Explicit HTTP 401/403 handling remains covered by provider tests at M3 increment 4.
 - Free-plan refusal, explicit auth-error codes, rate-limit responses and the listen qualification threshold were not exercised live; they remain provider unit/fault-test or later-verification items.
 - No secret appeared in either transcript; the probe deleted the Keychain item before exit (`item_absent_after_exit=true`).
@@ -75,19 +75,16 @@ Read-only and `--allow-writes` runs produced the same results unless noted. `RES
 
 - `docs/research/2026-12-30-deezer-live-verification.md` — verified protocol facts and observations from the live service.
 - `docs/compliance/deezer.md` §11 — dated addendum listing the verified minimal private surface and confirming the classifications.
-- This record closes the live verification gate of M3 increment 3; increment 4 (Deezer provider session, catalogue, search, account library, rate limiter) is the next action.
+- This record closes the live verification gate of M3 increment 3; increment 4 (Deezer provider session, catalogue, search, account library, rate limiter) followed.
+- `docs/verification/m3-live-check.md` §7 — dated M3-R6 complete-track run of 2027-01-01 (`--full-track`), which passed and closes exit criterion 6 at provider level under M3-R1.
 
-## 7. Pending M3-R1 complete-track live check (2027-01-01)
+## 7. M3-R1 complete-track live check (2027-01-01) — M3-R6 passed
 
-- The 2026-12-31 paid-account runs above decoded a 128 KiB FLAC prefix only; complete-track in-memory decryption is required for M3 exit criterion 6 under decision M3-R1.
-- On 2027-01-01 the isolated probe gained a read-only `--full-track` mode (`spikes/deezer-probe/README.md`; offline probe suite 39 tests, fmt, clippy `-D warnings`, release build pass). It reuses the verified 128 KiB prefix total, fetches the complete stream in sequential 256 KiB CDN ranges bounded to 64 MiB, validates every `Content-Range` and constant total, decrypts in memory and strictly decodes every frame (`EofPolicy::RejectTruncated`). A skipped or failed check records `FAIL | playback.full_track`; it prints only format identifier, total bytes, range count, packet/sample counts and duration.
-- **Status: awaiting maintainer run (decision M3-R6).** The agent made no live request and handled no secret. Run in your own terminal with your paid account and no `--allow-writes`:
-
-```sh
-read -rs ARL
-printf '%s' "$ARL" | ./spikes/deezer-probe/target/release/deezer-probe --store-credential
-unset ARL
-./spikes/deezer-probe/target/release/deezer-probe --full-track
-```
-
-- Acceptance for recording: `RESULT | PASS`, `CHECK | playback.full_track | PASS` with `full_decode=ok strict_eof=true`, `CHECK | keychain.delete | PASS | item_absent_after_exit=true`, no `FINDING`, and no secret in the transcript. When the maintainer pastes the redacted transcript, record the dated result in new subsections here and in `docs/verification/m3-report.md`; until then M3 stays awaiting validation and is not closed.
+- Date: 2027-01-01; machine: reference Mac (Mac17,3 Apple M5, 24 GB RAM, macOS 27.2.1 (26B131), arm64); account: the maintainer's own paid Deezer account; track id `3135556`; probe: read-only `--full-track` release binary built from the increment 6 code (commit `076416e`, merged on `main` at `9f4bc38`; later commits are docs-only); offline probe suite 39 tests.
+- Rule: M3-R2; the maintainer ran the probe in their own terminal and pasted the redacted transcript; the agent sent no live request and handled no secret. This record contains no ARL, token, signed URL, user id, e-mail, title, audio byte or key byte.
+- Command: `deezer-probe --full-track` (read-only; no `--allow-writes`). The ARL (192 hexadecimal characters) was stored through `--store-credential` into `KeychainCredentialStore` (service `app.deezly.music.credentials`, account `deezer.session_cookie`), read only through the Keychain store, and deleted at exit: `INFO | keychain.delete | delete=ok` and `CHECK | keychain.delete | PASS | item_absent_after_exit=true`.
+- Result: `RESULT | PASS | failures=0 findings=0 gaps=4`. Gaps: `rate_limit.responses` (not provoked: guardrail forbids deliberately triggering HTTP 429/503) and the three skipped write checks without `--allow-writes` (`writes.playlist`, `writes.favourites`, `listen.report`); no `FINDING`.
+- Read-only checks repeated and passed as on 2026-12-31: public API track and search (HTTP 200); session expiry surface (anonymous user id zero), authenticated user data, paid plan, entitlement fields and playback (web_streaming, web_hq, web_lossless true; ads_audio, too_many_devices false; license expiry in future), media endpoint base `media.deezer.com`; library reads (playlists 2, artists 11, favourites 119), `song.getData` with track token, no fallback, gain present; key extraction from `cdn-files.dzcdn.net` bundle (4,004,900 bytes, candidate 1/1, public SHA-256 fingerprint `344c298a78853048c64a104b5265badf0fbe6fdab047670bb5889bf742cbdaf0`); media grants MP3_128, MP3_320 and FLAC (`FULL`, `BF_CBC_STRIPE`, two sources, validity fields); CDN 206 ranged GET on `cdnt-stream.dzcdn.net` with total `25275843` bytes and 128 KiB prefix; seek range `6144-12287`; seek alignment equal; prefix decryption and in-memory decode (28 packets, 229,376 samples, 44.1 kHz stereo, 2.60 s, `prefix_truncated_eof=true`).
+- Complete-track evidence (M3-R6): `CHECK | playback.full_track | PASS | format=FLAC total_bytes=25275843 ranges=96 cipher=BF_CBC_STRIPE decrypt=ok full_decode=ok strict_eof=true codec=AudioCodecId8192 packets=2438 samples=19969656 sample_rate=44100 channels=2 duration_s=226.41`. The probe reused the verified 128 KiB prefix, fetched the remaining stream in 96 sequential 256 KiB CDN ranges (bounded to 64 MiB), verified every `Content-Range` and the constant total, decrypted the complete stream in memory and strictly decoded every frame with `EofPolicy::RejectTruncated` (no truncated-EOF acceptance). `keychain.delete` passed and no audio, ciphertext, plaintext, key or signed URL was written to disk or printed.
+- Open gaps unchanged (M3-D7): `playlist.update` with `title` remains live-unverified (the 2026-12-31 `--allow-writes` run used `description`); `listen.threshold` is not observable from one transition report; `rate_limit.responses` was not provoked. `listen.report` itself passed in the 2026-12-31 `--allow-writes` run.
+- Outcome: decision M3-R6 is satisfied; exit criterion 6 is demonstrated at M3 scope under M3-R1 (complete track decrypted in memory and strictly decoded as valid audio; visible onboarding/About screens and sound output arrive at M4). M3 moves to **Ready to close — to ratify** pending maintainer decisions M3-R7 (ratify and close M3) and M3-R8 (write the M4 plan).

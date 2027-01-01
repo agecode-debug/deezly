@@ -9,12 +9,13 @@ observations feed `docs/verification/m3-live-check.md`,
 `docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum
 (`docs/compliance/deezer.md` §11).
 
-**Status (2026-12-31):** the live gate passed with the maintainer's paid account:
+**Status (2027-01-01):** the live gate passed with the maintainer's paid account:
 the read-only run (`failures=0 findings=0 gaps=4`) and the `--allow-writes` run
 (`failures=0 findings=0 gaps=2`) both ended `RESULT | PASS`; the Keychain item was
-absent after each exit. The 2026-12-31 run decoded only a 128 KiB prefix. The
-`--full-track` mode (2027-01-01) adds the complete-track in-memory check required
-by M3-R1; its dated live run is pending.
+absent after each exit. The `--full-track` mode (2027-01-01) adds the complete-track
+in-memory check required by M3-R1; its dated read-only live run passed on 2027-01-01
+(`RESULT | PASS | failures=0 findings=0 gaps=4`; `playback.full_track | PASS` with
+`full_decode=ok strict_eof=true`). Records: `docs/verification/m3-live-check.md` §7.
 
 ## Rules enforced by the probe
 
@@ -213,6 +214,6 @@ and the M3 gate stops for review (R3, R12).
 4. The dated results are recorded in `docs/verification/m3-live-check.md`,
    `docs/research/2026-12-30-deezer-live-verification.md` and the compliance addendum
    (`docs/compliance/deezer.md` §11); M3 continues with the Deezer provider increments.
-5. For the M3-R1 full-track evidence, paste the read-only `--full-track` transcript
-   with its `CHECK | playback.full_track | PASS` line and cleanup section; record it
-   in `docs/verification/m3-live-check.md` and `docs/verification/m3-report.md`.
+5. The M3-R1 full-track evidence was recorded from the 2027-01-01 read-only `--full-track`
+   transcript (`CHECK | playback.full_track | PASS`, `RESULT | PASS`, cleanup section) in
+   `docs/verification/m3-live-check.md` §7 and `docs/verification/m3-report.md` §3.5.
