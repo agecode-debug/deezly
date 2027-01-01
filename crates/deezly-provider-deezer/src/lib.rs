@@ -4,15 +4,18 @@
 //! account library, public catalogue and search without cookies, a shared
 //! token-bucket rate limiter (1 request/s sustained, burst 5), and sanitised
 //! error and log paths. Playback resolution, runtime key retrieval, in-memory
-//! decryption and listen reporting arrive in M3 increment 5.
+//! decryption and listen reporting are implemented under the same guardrails.
 //!
 //! No secret, session cookie, key, or signed URL is stored in this crate.
 
 mod catalogue;
 mod config;
+mod crypto;
 mod error;
 mod gateway;
 mod http;
+mod key;
+mod media;
 mod provider;
 mod rate_limit;
 mod session;

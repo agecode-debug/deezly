@@ -11,12 +11,16 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::RwLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use deezly_domain::credential::{CredentialKey, CredentialKind};
+use deezly_domain::credential::{CredentialKey, CredentialKind, SecretBytes};
 use deezly_domain::error::ProviderError;
 use deezly_domain::ids::ProviderId;
 use reqwest::header::{HeaderMap, HeaderValue, SET_COOKIE};
 use serde_json::Value;
+use tokio::sync::{Mutex, MutexGuard};
+use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use crate::error::DeezerError;
@@ -27,6 +31,7 @@ const MAX_SESSION_COOKIES: usize = 12;
 const MAX_COOKIE_NAME: usize = 32;
 const MAX_COOKIE_VALUE: usize = 256;
 const MAX_COOKIE_HEADER: usize = 4096;
+const MAX_LICENSE_TOKEN_LEN: usize = 8192;
 
 /// Streaming entitlement derived from the account's `OPTIONS` object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -60,6 +65,31 @@ impl DeezerEntitlement {
             ids.push(QUALITY_FLAC);
         }
         ids
+    }
+
+    /// True when the subscription is entitled to the given quality identifier.
+    #[must_use]
+    pub fn is_entitled(self, quality_id: &str) -> bool {
+        match quality_id {
+            QUALITY_MP3_128 => self.web_streaming,
+            QUALITY_MP3_320 => self.web_hq,
+            QUALITY_FLAC => self.web_lossless,
+            _ => false,
+        }
+    }
+
+    /// Highest quality entitled to the subscription, if any.
+    #[must_use]
+    pub const fn highest_quality(self) -> Option<&'static str> {
+        if self.web_lossless {
+            Some(QUALITY_FLAC)
+        } else if self.web_hq {
+            Some(QUALITY_MP3_320)
+        } else if self.web_streaming {
+            Some(QUALITY_MP3_128)
+        } else {
+            None
+        }
     }
 }
 
@@ -149,6 +179,14 @@ impl SessionCookies {
         self.pairs.len()
     }
 
+    fn duplicate(&self) -> Self {
+        let mut pairs = BTreeMap::new();
+        for (name, value) in &self.pairs {
+            pairs.insert(name.clone(), Zeroizing::new(value.as_str().to_owned()));
+        }
+        Self { pairs }
+    }
+
     pub(crate) fn header(&self, arl: &str) -> Zeroizing<String> {
         let mut header = Zeroizing::new(String::new());
         header.push_str("arl=");
@@ -172,6 +210,7 @@ pub(crate) struct ParsedUserData {
     pub(crate) loved_tracks_id: Option<i64>,
     pub(crate) display_name: String,
     pub(crate) api_token: Option<Zeroizing<String>>,
+    pub(crate) license_token: Option<SecretBytes>,
     pub(crate) entitlement: DeezerEntitlement,
     pub(crate) offer_paid: bool,
 }
@@ -185,6 +224,8 @@ pub(crate) struct Session {
     pub(crate) loved_tracks_id: Option<i64>,
     pub(crate) display_name: String,
     pub(crate) entitlement: DeezerEntitlement,
+    pub(crate) license_token: Option<SecretBytes>,
+    pub(crate) master_key: Option<SecretBytes>,
 }
 
 impl Session {
@@ -207,6 +248,8 @@ impl Session {
             loved_tracks_id: None,
             display_name: String::new(),
             entitlement: DeezerEntitlement::default(),
+            license_token: None,
+            master_key: None,
         })
     }
 
@@ -234,16 +277,81 @@ impl Session {
         if let Some(token) = &parsed.api_token {
             self.api_token.clone_from(token);
         }
+        self.license_token = parsed
+            .license_token
+            .as_ref()
+            .map(|token| SecretBytes::new(token.expose().to_vec()));
         self.entitlement = parsed.entitlement;
     }
 
     /// Returns the token used in the gateway `api_token` query parameter.
     pub(crate) fn gateway_token(&self) -> &str {
-        if self.api_token.is_empty() {
-            "null"
-        } else {
-            self.api_token.as_str()
+        gateway_token(self.api_token.as_str())
+    }
+
+    /// Clones the minimal gateway credentials for one detached background
+    /// call, so the shared session mutex is never held across network I/O.
+    pub(crate) fn snapshot(&self) -> SessionSnapshot {
+        SessionSnapshot {
+            arl: Zeroizing::new(self.arl.as_str().to_owned()),
+            api_token: Zeroizing::new(self.api_token.as_str().to_owned()),
+            cookies: self.cookies.duplicate(),
         }
+    }
+}
+
+/// Minimal in-memory gateway credential snapshot for a detached listen report.
+pub(crate) struct SessionSnapshot {
+    arl: Zeroizing<String>,
+    api_token: Zeroizing<String>,
+    cookies: SessionCookies,
+}
+
+/// Gateway credential methods shared by the live session and its snapshot.
+pub(crate) trait GatewayAuth {
+    fn gateway_token(&self) -> &str;
+    fn cookie_header(&self) -> Result<HeaderValue, ProviderError>;
+    fn apply_response_cookies(&mut self, headers: &HeaderMap, value: &Value);
+}
+
+impl GatewayAuth for Session {
+    fn gateway_token(&self) -> &str {
+        Self::gateway_token(self)
+    }
+
+    fn cookie_header(&self) -> Result<HeaderValue, ProviderError> {
+        Self::cookie_header(self)
+    }
+
+    fn apply_response_cookies(&mut self, headers: &HeaderMap, value: &Value) {
+        Self::apply_response_cookies(self, headers, value);
+    }
+}
+
+impl GatewayAuth for SessionSnapshot {
+    fn gateway_token(&self) -> &str {
+        gateway_token(self.api_token.as_str())
+    }
+
+    fn cookie_header(&self) -> Result<HeaderValue, ProviderError> {
+        let header = self.cookies.header(self.arl.as_str());
+        HeaderValue::from_str(header.as_str())
+            .map_err(|_| DeezerError::InvalidCredential.into_auth())
+    }
+
+    fn apply_response_cookies(&mut self, headers: &HeaderMap, value: &Value) {
+        self.cookies.apply_headers(headers);
+        if let Some(session_id) = session_id_from_value(value) {
+            self.cookies.set("sid", session_id);
+        }
+    }
+}
+
+const fn gateway_token(api_token: &str) -> &str {
+    if api_token.is_empty() {
+        "null"
+    } else {
+        api_token
     }
 }
 
@@ -254,7 +362,87 @@ impl fmt::Debug for Session {
             .field("user_id_present", &(self.user_id > 0))
             .field("session_cookie_count", &self.cookies.len())
             .field("api_token_present", &!self.api_token.is_empty())
+            .field("license_token_present", &self.license_token.is_some())
+            .field("master_key_present", &self.master_key.is_some())
             .finish_non_exhaustive()
+    }
+}
+
+/// Session and entitlement shared with background listen reports.
+pub(crate) struct SessionState {
+    session: Mutex<Option<Session>>,
+    entitlement: RwLock<Option<DeezerEntitlement>>,
+    epoch: AtomicU64,
+}
+
+impl SessionState {
+    pub(crate) fn new() -> Self {
+        Self {
+            session: Mutex::new(None),
+            entitlement: RwLock::new(None),
+            epoch: AtomicU64::new(0),
+        }
+    }
+
+    pub(crate) async fn lock(
+        &self,
+        cancel: &CancellationToken,
+    ) -> Result<MutexGuard<'_, Option<Session>>, ProviderError> {
+        if cancel.is_cancelled() {
+            return Err(ProviderError::cancelled());
+        }
+        tokio::select! {
+            guard = self.session.lock() => Ok(guard),
+            () = cancel.cancelled() => Err(ProviderError::cancelled()),
+        }
+    }
+
+    /// Takes a minimal credential snapshot and its session epoch without
+    /// holding the session mutex across a background network call.
+    pub(crate) async fn snapshot(&self) -> Option<(SessionSnapshot, u64)> {
+        let guard = self.session.lock().await;
+        let snapshot = guard.as_ref().map(|session| {
+            let epoch = self.epoch.load(Ordering::SeqCst);
+            (session.snapshot(), epoch)
+        });
+        drop(guard);
+        snapshot
+    }
+
+    pub(crate) async fn clear(&self) {
+        let mut guard = self.session.lock().await;
+        *guard = None;
+        drop(guard);
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.store_entitlement(None);
+    }
+
+    /// Clears the session only if it is still the one captured at `epoch`.
+    pub(crate) async fn clear_if_epoch(&self, epoch: u64) {
+        let mut guard = self.session.lock().await;
+        let matched = self.epoch.load(Ordering::SeqCst) == epoch;
+        if matched {
+            *guard = None;
+        }
+        drop(guard);
+        if matched {
+            self.epoch.fetch_add(1, Ordering::SeqCst);
+            self.store_entitlement(None);
+        }
+    }
+
+    pub(crate) fn store_entitlement(&self, value: Option<DeezerEntitlement>) {
+        match self.entitlement.write() {
+            Ok(mut guard) => *guard = value,
+            Err(poisoned) => *poisoned.into_inner() = value,
+        }
+    }
+
+    pub(crate) fn entitlement(&self) -> Option<DeezerEntitlement> {
+        match self.entitlement.read() {
+            Ok(guard) => *guard,
+            Err(poisoned) => *poisoned.into_inner(),
+        }
     }
 }
 
@@ -335,11 +523,24 @@ pub(crate) fn parse_user_data(value: &Value) -> Option<ParsedUserData> {
         .and_then(Value::as_str)
         .filter(|token| !token.is_empty())
         .map(|token| Zeroizing::new(token.to_owned()));
+    let license_token = options
+        .and_then(|options| options.get("license_token"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| {
+            !token.is_empty()
+                && token.len() <= MAX_LICENSE_TOKEN_LEN
+                && token
+                    .bytes()
+                    .all(|byte| byte.is_ascii_graphic() && byte != b'\\')
+        })
+        .map(|token| SecretBytes::new(token.as_bytes().to_vec()));
     Some(ParsedUserData {
         user_id,
         loved_tracks_id,
         display_name: display_name(user, user_id),
         api_token,
+        license_token,
         entitlement,
         offer_paid,
     })
@@ -400,7 +601,7 @@ fn error_parts(value: &Value) -> (String, &'static str) {
     (code, kind)
 }
 
-fn short_code(value: &Value) -> String {
+pub(crate) fn short_code(value: &Value) -> String {
     let raw = match value {
         Value::Number(number) => number.to_string(),
         Value::String(text) => text.clone(),
@@ -467,7 +668,8 @@ mod tests {
                     "OPTIONS": {
                         "web_streaming": true,
                         "web_hq": true,
-                        "web_lossless": true
+                        "web_lossless": true,
+                        "license_token": "synthetic-license-token"
                     }
                 }
             }
@@ -518,6 +720,13 @@ mod tests {
         let debug = format!("{session:?}");
         assert!(!debug.contains("synthetic-arl-value"));
         assert!(!debug.contains("synthetic-check-form"));
+        assert!(!debug.contains("synthetic-license-token"));
+        assert!(session.license_token.is_some());
+        let parsed = parse_user_data(&paid_user_data()).expect("user data");
+        assert!(parsed.entitlement.is_entitled(QUALITY_FLAC));
+        assert_eq!(parsed.entitlement.highest_quality(), Some(QUALITY_FLAC));
+        assert!(!DeezerEntitlement::default().has_streaming());
+        assert_eq!(DeezerEntitlement::default().highest_quality(), None);
         assert!(!debug.contains("synthetic-session-value"));
         assert!(debug.contains("api_token_present: true"));
     }

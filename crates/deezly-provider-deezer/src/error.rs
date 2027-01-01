@@ -69,9 +69,32 @@ pub(crate) enum DeezerError {
     /// The account has no loved-tracks playlist identifier.
     #[error("Deezer account favourites list is unavailable")]
     FavouritesUnavailable,
-    /// The playback path is implemented by a later increment.
-    #[error("Deezer playback path is not available yet")]
-    PlaybackNotEnabled,
+    /// Runtime key retrieval, extraction, fingerprint or manual key failed.
+    #[error("Deezer runtime key is unavailable")]
+    KeyUnavailable,
+    /// The authenticated session carries no media licence token.
+    #[error("Deezer media licence is unavailable")]
+    LicenseUnavailable,
+    /// The requested quality is not included in the account entitlement.
+    #[error("requested audio quality is not entitled")]
+    QualityNotEntitled,
+    /// A manual session key was not exactly 16 bytes.
+    #[error("manual session key must be 16 bytes")]
+    InvalidSessionKey,
+    /// The media endpoint refused or downgraded the licence request.
+    #[error("media licence refused: code {code} kind {kind}")]
+    MediaRefused {
+        /// Short sanitised error code.
+        code: String,
+        /// Fixed error kind label.
+        kind: &'static str,
+    },
+    /// The audio stream was truncated, miscut, or could not be decrypted.
+    #[error("audio stream corrupt: {detail}")]
+    StreamCorrupt {
+        /// Sanitised corruption label.
+        detail: &'static str,
+    },
     /// The provider returned a malformed successful response.
     #[error("provider response mismatch: {detail}")]
     ResponseMismatch {

@@ -17,8 +17,13 @@ use reqwest::Url;
 pub(crate) const DEFAULT_GATEWAY_URL: &str = "https://www.deezer.com/ajax/gw-light.php";
 /// Verified Deezer public API root (no cookies).
 pub(crate) const DEFAULT_PUBLIC_API_URL: &str = "https://api.deezer.com";
-/// Verified Deezer media licence endpoint; not called in this increment.
+/// Verified Deezer media licence endpoint.
 pub(crate) const DEFAULT_MEDIA_URL: &str = "https://media.deezer.com/v1/get_url";
+/// Public web-player page that references and serves the runtime key bundle.
+pub(crate) const DEFAULT_WEB_PLAYER_URL: &str = "https://www.deezer.com/en/channels/explore/";
+/// Public SHA-256 fingerprint of the verified runtime key (M3 live gate).
+pub(crate) const DEFAULT_KEY_FINGERPRINT: &str =
+    "344c298a78853048c64a104b5265badf0fbe6fdab047670bb5889bf742cbdaf0";
 
 /// Connect timeout fixed by ADR 0003 and ADR 0015.
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -46,6 +51,15 @@ pub enum ConfigError {
         /// Endpoint label.
         endpoint: &'static str,
     },
+    /// A key-fingerprint override was requested outside a loopback test setup.
+    #[error("{option} override is only allowed for loopback test endpoints")]
+    TestOnlyOverride {
+        /// Option label.
+        option: &'static str,
+    },
+    /// The expected key fingerprint is not 64 hexadecimal characters.
+    #[error("expected key fingerprint must be 64 hexadecimal characters")]
+    InvalidFingerprint,
 }
 
 /// Deezer provider endpoints and timeouts.
@@ -54,6 +68,8 @@ pub struct DeezerConfig {
     pub(crate) gateway_url: String,
     pub(crate) public_api_url: String,
     pub(crate) media_url: String,
+    pub(crate) web_player_url: String,
+    pub(crate) expected_key_fingerprint: String,
     pub(crate) connect_timeout: Duration,
     pub(crate) request_timeout: Duration,
 }
@@ -64,6 +80,8 @@ impl Default for DeezerConfig {
             gateway_url: DEFAULT_GATEWAY_URL.to_owned(),
             public_api_url: DEFAULT_PUBLIC_API_URL.to_owned(),
             media_url: DEFAULT_MEDIA_URL.to_owned(),
+            web_player_url: DEFAULT_WEB_PLAYER_URL.to_owned(),
+            expected_key_fingerprint: DEFAULT_KEY_FINGERPRINT.to_owned(),
             connect_timeout: CONNECT_TIMEOUT,
             request_timeout: REQUEST_TIMEOUT,
         }
@@ -94,9 +112,40 @@ impl DeezerConfig {
             gateway_url: gateway_url.to_owned(),
             public_api_url: public_api_url.to_owned(),
             media_url: media_url.to_owned(),
+            web_player_url: default.web_player_url,
+            expected_key_fingerprint: default.expected_key_fingerprint,
             connect_timeout: default.connect_timeout,
             request_timeout: default.request_timeout,
         })
+    }
+
+    /// Overrides the web-player page used to discover the runtime key bundle.
+    ///
+    /// Only the verified HTTPS page or a loopback test URL is accepted.
+    pub fn with_web_player_url(mut self, web_player_url: &str) -> Result<Self, ConfigError> {
+        let parsed = parse_endpoint(web_player_url, "web_player")?;
+        let default = parse_endpoint(DEFAULT_WEB_PLAYER_URL, "web_player")?;
+        validate_endpoint(&parsed, &default, "web_player")?;
+        web_player_url.clone_into(&mut self.web_player_url);
+        Ok(self)
+    }
+
+    /// Overrides the pinned SHA-256 key fingerprint for synthetic tests.
+    ///
+    /// Refused unless all provider endpoints are loopback test endpoints; the
+    /// production fingerprint cannot be changed by configuration.
+    pub fn with_expected_key_fingerprint(mut self, fingerprint: &str) -> Result<Self, ConfigError> {
+        if !self.is_loopback_test() {
+            return Err(ConfigError::TestOnlyOverride {
+                option: "expected key fingerprint",
+            });
+        }
+        let normalized = fingerprint.trim().to_ascii_lowercase();
+        if normalized.len() != 64 || !normalized.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(ConfigError::InvalidFingerprint);
+        }
+        self.expected_key_fingerprint = normalized;
+        Ok(self)
     }
 
     /// Overrides the connect and total request timeouts (useful for tests).
@@ -121,9 +170,47 @@ impl DeezerConfig {
         parse_endpoint(&self.public_api_url, "public_api")
     }
 
-    /// Parses the configured media endpoint (origin allowlist and M3 increment 5).
+    /// Parses the configured media endpoint.
     pub(crate) fn media_url(&self) -> Result<Url, ConfigError> {
         parse_endpoint(&self.media_url, "media")
+    }
+
+    /// Parses the configured web-player page.
+    pub(crate) fn web_player_url(&self) -> Result<Url, ConfigError> {
+        parse_endpoint(&self.web_player_url, "web_player")
+    }
+
+    /// Returns the pinned key fingerprint, overridable only in loopback tests.
+    pub(crate) fn expected_key_fingerprint(&self) -> &str {
+        &self.expected_key_fingerprint
+    }
+
+    /// True when the three service endpoints are loopback test endpoints.
+    pub(crate) fn is_loopback_test(&self) -> bool {
+        let (Ok(gateway), Ok(public), Ok(media)) =
+            (self.gateway_url(), self.public_api_url(), self.media_url())
+        else {
+            return false;
+        };
+        is_loopback(&gateway) && is_loopback(&public) && is_loopback(&media)
+    }
+
+    /// Accepts HTTPS Deezer-owned CDN/asset hosts in production, or loopback
+    /// HTTP(S) URLs when the provider is configured for mock tests.
+    pub(crate) fn asset_url_allowed(&self, url: &Url) -> bool {
+        if url.username().is_empty() && url.password().is_none() && url.fragment().is_none() {
+            if self.is_loopback_test() {
+                return matches!(url.scheme(), "http" | "https") && is_loopback(url);
+            }
+            if url.scheme() == "https" && url.port_or_known_default() == Some(443) {
+                let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+                return host == "deezer.com"
+                    || host.ends_with(".deezer.com")
+                    || host == "dzcdn.net"
+                    || host.ends_with(".dzcdn.net");
+            }
+        }
+        false
     }
 }
 
@@ -149,7 +236,7 @@ fn validate_endpoint(url: &Url, default: &Url, endpoint: &'static str) -> Result
     Err(ConfigError::UnsupportedHost { endpoint })
 }
 
-fn is_loopback(url: &Url) -> bool {
+pub(crate) fn is_loopback(url: &Url) -> bool {
     url.host_str().is_some_and(|host| {
         matches!(
             host.to_ascii_lowercase().as_str(),
@@ -168,12 +255,15 @@ mod tests {
         assert_eq!(config.gateway_url, DEFAULT_GATEWAY_URL);
         assert_eq!(config.public_api_url, DEFAULT_PUBLIC_API_URL);
         assert_eq!(config.media_url, DEFAULT_MEDIA_URL);
+        assert_eq!(config.web_player_url, DEFAULT_WEB_PLAYER_URL);
+        assert_eq!(config.expected_key_fingerprint, DEFAULT_KEY_FINGERPRINT);
         assert_eq!(config.connect_timeout, Duration::from_secs(5));
         assert_eq!(config.request_timeout, Duration::from_secs(20));
         assert_eq!(
             config.gateway_url().expect("default gateway").as_str(),
             DEFAULT_GATEWAY_URL
         );
+        assert!(!config.is_loopback_test());
     }
 
     #[test]
@@ -186,6 +276,66 @@ mod tests {
         .expect("loopback config");
         assert_eq!(config.gateway_url().expect("gateway").port(), Some(1234));
         assert_eq!(config.public_api_url().expect("public").port(), Some(5678));
+        assert!(config.is_loopback_test());
+        let config = config
+            .with_web_player_url("http://127.0.0.1:1234/en/channels/explore/")
+            .expect("loopback web player")
+            .with_expected_key_fingerprint(&"ab".repeat(32))
+            .expect("loopback fingerprint");
+        assert_eq!(config.expected_key_fingerprint(), "ab".repeat(32));
+    }
+
+    #[test]
+    fn runtime_key_settings_are_pinned_in_production() {
+        let config = DeezerConfig::default();
+        assert_eq!(
+            config
+                .clone()
+                .with_expected_key_fingerprint(&"ab".repeat(32)),
+            Err(ConfigError::TestOnlyOverride {
+                option: "expected key fingerprint"
+            })
+        );
+        assert_eq!(
+            config.with_web_player_url("https://evil.test/explore/"),
+            Err(ConfigError::UnsupportedHost {
+                endpoint: "web_player"
+            })
+        );
+        let loopback = DeezerConfig::new(
+            "http://127.0.0.1:1/ajax/gw-light.php",
+            "http://127.0.0.1:1",
+            "http://127.0.0.1:1/v1/get_url",
+        )
+        .expect("loopback");
+        assert_eq!(
+            loopback.with_expected_key_fingerprint("not-a-fingerprint"),
+            Err(ConfigError::InvalidFingerprint)
+        );
+    }
+
+    #[test]
+    fn asset_urls_allow_only_https_deezer_cdn_hosts_in_production() {
+        let config = DeezerConfig::default();
+        for allowed in [
+            "https://www.deezer.com/en/channels/explore/",
+            "https://cdn-files.dzcdn.net/app-web.js",
+            "https://cdnt-stream.dzcdn.net/media/file?token=abc",
+        ] {
+            let url = Url::parse(allowed).expect("url");
+            assert!(config.asset_url_allowed(&url), "allowed {allowed}");
+        }
+        for rejected in [
+            "http://cdn-files.dzcdn.net/app-web.js",
+            "https://evil.test/app-web.js",
+            "https://deezer.com.evil.test/app-web.js",
+            "https://user@cdn-files.dzcdn.net/app-web.js",
+            "https://cdn-files.dzcdn.net:8443/app-web.js",
+            "https://cdn-files.dzcdn.net/app-web.js#fragment",
+        ] {
+            let url = Url::parse(rejected).expect("url");
+            assert!(!config.asset_url_allowed(&url), "rejected {rejected}");
+        }
     }
 
     #[test]

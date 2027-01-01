@@ -1011,12 +1011,13 @@ async fn public_errors_map_to_the_closed_error_set() {
         true,
     );
     let cancel = CancellationToken::new();
+    env.provider.authenticate(ARL, &cancel).await.expect("auth");
     for (query, expected) in [
         ("notfound", ProviderErrorKind::Unavailable),
         ("badjson", ProviderErrorKind::InvalidContent),
         ("server", ProviderErrorKind::Unavailable),
         ("envelope", ProviderErrorKind::Unavailable),
-        ("unauthorized", ProviderErrorKind::Unavailable),
+        ("unauthorized", ProviderErrorKind::AuthExpired),
     ] {
         let error = env
             .provider
@@ -1029,6 +1030,10 @@ async fn public_errors_map_to_the_closed_error_set() {
         assert!(!text.contains("api.deezer.com"), "query {query}");
     }
     assert_eq!(env.public_requests().len(), 5);
+    assert!(
+        env.provider.is_authenticated(),
+        "public errors must not clear the Deezer session"
+    );
 }
 
 #[tokio::test]
@@ -1299,6 +1304,10 @@ async fn favourites_flow_adds_and_removes_tracks_and_handles_missing_list() {
     assert_eq!(error.kind(), ProviderErrorKind::Unavailable);
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "capability, quality and local error checks share one synthetic provider setup"
+)]
 #[tokio::test]
 async fn capabilities_qualities_and_unsupported_playback_errors_are_consistent() {
     let env = TestEnv::standard();
@@ -1361,13 +1370,18 @@ async fn capabilities_qualities_and_unsupported_playback_errors_are_consistent()
         .await
         .expect_err("lyrics unsupported");
     assert_eq!(error.kind(), ProviderErrorKind::Unsupported);
-    let playback = env
+    let anonymous = TestEnv::with_handlers(
+        standard_gateway_handler(Arc::new(Mutex::new(GatewayState::default()))),
+        standard_public_handler(),
+        false,
+    );
+    let playback = anonymous
         .provider
         .resolve_audio(&track, Some(QUALITY_FLAC), &cancel)
         .await
-        .expect_err("playback deferred");
-    assert_eq!(playback.kind(), ProviderErrorKind::Unavailable);
-    assert!(playback.to_string().contains("playback"));
+        .expect_err("missing credential");
+    assert_eq!(playback.kind(), ProviderErrorKind::AuthExpired);
+    assert_eq!(anonymous.gateway_requests().len(), 0);
     let bad_id = env
         .provider
         .resolve_audio(&TrackId::new(""), None, &cancel)

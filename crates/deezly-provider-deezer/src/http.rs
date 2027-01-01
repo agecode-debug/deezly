@@ -13,8 +13,9 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue, RETRY_AFTER};
 use reqwest::{Client, Method, Response, StatusCode, Url};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
+use zeroize::Zeroizing;
 
-use crate::config::{ConfigError, DeezerConfig};
+use crate::config::{ConfigError, DeezerConfig, is_loopback};
 use crate::error::DeezerError;
 use crate::rate_limit::RateLimiter;
 
@@ -30,8 +31,12 @@ const BASE_BACKOFF_MS: u64 = 250;
 pub(crate) enum ErrorDomain {
     /// Web gateway with session semantics: 401/403 means expired session.
     Gateway,
-    /// Public API: 401/403/404/5xx mean the catalogue is unavailable.
+    /// Public API: 401/403 maps to `AuthExpired` for the public request
+    /// contract; the caller does not clear the stored authenticated session.
     Public,
+    /// Media licence endpoint and CDN: no session semantics; 4xx/5xx are
+    /// unavailable unless rate limiting is indicated.
+    Media,
 }
 
 /// One request template, logged without URL query or headers.
@@ -39,14 +44,15 @@ pub(crate) struct HttpRequestTemplate {
     pub(crate) method: Method,
     pub(crate) url: Url,
     pub(crate) headers: Vec<(HeaderName, HeaderValue)>,
-    pub(crate) body: Option<String>,
+    pub(crate) body: Option<Zeroizing<String>>,
     pub(crate) log_path: &'static str,
     pub(crate) idempotent: bool,
 }
 
 /// HTTP transport with a shared rate limiter and bounded retries.
 pub(crate) struct Transport {
-    client: Client,
+    client: Arc<Client>,
+    config: DeezerConfig,
     limiter: Arc<RateLimiter>,
     allowed_origins: Vec<Url>,
 }
@@ -70,23 +76,51 @@ impl Transport {
             config.media_url().map_err(config_error)?,
         ];
         Ok(Self {
-            client,
+            client: Arc::new(client),
+            config: config.clone(),
             limiter: Arc::new(RateLimiter::new(1, 5)),
             allowed_origins,
         })
     }
 
-    /// Sends a request, retrying idempotent reads on 429/503 up to 3 attempts.
+    /// Shares the configured HTTP client with CDN range requests.
+    pub(crate) fn shared_client(&self) -> Arc<Client> {
+        Arc::clone(&self.client)
+    }
+
+    /// Sends an API request, retrying idempotent reads on 429/503.
     pub(crate) async fn send(
         &self,
         template: &HttpRequestTemplate,
         cancel: &CancellationToken,
     ) -> Result<Response, ProviderError> {
-        if !self
-            .allowed_origins
-            .iter()
-            .any(|origin| ensure_allowed_url(&template.url, origin).is_ok())
-        {
+        self.send_inner(template, cancel, false).await
+    }
+
+    /// Sends an asset request allowed by the CDN/asset host policy, retrying
+    /// idempotent reads on 429/503 through the shared rate limiter.
+    pub(crate) async fn send_asset(
+        &self,
+        template: &HttpRequestTemplate,
+        cancel: &CancellationToken,
+    ) -> Result<Response, ProviderError> {
+        self.send_inner(template, cancel, true).await
+    }
+
+    async fn send_inner(
+        &self,
+        template: &HttpRequestTemplate,
+        cancel: &CancellationToken,
+        asset: bool,
+    ) -> Result<Response, ProviderError> {
+        let allowed = if asset {
+            self.config.asset_url_allowed(&template.url)
+        } else {
+            self.allowed_origins
+                .iter()
+                .any(|origin| ensure_allowed_url(&template.url, origin).is_ok())
+        };
+        if !allowed {
             return Err(DeezerError::ResponseMismatch {
                 detail: "request URL is outside the configured endpoint",
             }
@@ -164,7 +198,7 @@ fn build_request(
         .request(template.method.clone(), template.url.clone())
         .headers(HeaderMap::from_iter(template.headers.iter().cloned()));
     if let Some(body) = &template.body {
-        builder = builder.body(body.clone());
+        builder = builder.body(body.as_str().to_owned());
     }
     builder.build().map_err(|_| {
         DeezerError::ResponseMismatch {
@@ -225,19 +259,19 @@ pub(crate) fn status_error(
     let error = DeezerError::HttpStatus { status: code };
     let retry_after = parse_retry_after(headers);
     match (domain, code) {
-        (ErrorDomain::Gateway, 401 | 403) => error.into_auth(),
+        (ErrorDomain::Gateway | ErrorDomain::Public, 401 | 403) => error.into_auth(),
         (_, 429) => error.into_rate_limited(retry_after),
         (_, 503) if retry_after.is_some() => error.into_rate_limited(retry_after),
         _ => error.into_unavailable(),
     }
 }
 
-/// Reads a bounded JSON response body, cancelling while chunks arrive.
-pub(crate) async fn read_json_bounded(
+/// Reads a bounded response body, cancelling while chunks arrive.
+pub(crate) async fn read_bytes_bounded(
     mut response: Response,
     max_bytes: usize,
     cancel: &CancellationToken,
-) -> Result<Value, ProviderError> {
+) -> Result<Vec<u8>, ProviderError> {
     let mut bytes = Vec::new();
     loop {
         let chunk = tokio::select! {
@@ -253,6 +287,16 @@ pub(crate) async fn read_json_bounded(
         }
         bytes.extend_from_slice(&chunk);
     }
+    Ok(bytes)
+}
+
+/// Reads a bounded JSON response body, cancelling while chunks arrive.
+pub(crate) async fn read_json_bounded(
+    response: Response,
+    max_bytes: usize,
+    cancel: &CancellationToken,
+) -> Result<Value, ProviderError> {
+    let bytes = Zeroizing::new(read_bytes_bounded(response, max_bytes, cancel).await?);
     serde_json::from_slice(&bytes).map_err(|_| DeezerError::InvalidJson.into_invalid())
 }
 
@@ -262,8 +306,7 @@ pub(crate) fn ensure_allowed_url(url: &Url, configured: &Url) -> Result<(), Prov
     let same_origin = url.scheme() == configured.scheme()
         && url.host_str() == configured.host_str()
         && url.port_or_known_default() == configured.port_or_known_default();
-    let allowed_scheme =
-        url.scheme() == "https" || (url.scheme() == "http" && is_loopback_url(url));
+    let allowed_scheme = url.scheme() == "https" || (url.scheme() == "http" && is_loopback(url));
     let safe_parts = url.username().is_empty() && url.password().is_none();
     if same_origin && allowed_scheme && safe_parts {
         Ok(())
@@ -275,15 +318,6 @@ pub(crate) fn ensure_allowed_url(url: &Url, configured: &Url) -> Result<(), Prov
     }
 }
 
-fn is_loopback_url(url: &Url) -> bool {
-    url.host_str().is_some_and(|host| {
-        matches!(
-            host.to_ascii_lowercase().as_str(),
-            "127.0.0.1" | "localhost" | "::1" | "[::1]"
-        )
-    })
-}
-
 /// Converts a configuration parse error into a sanitised provider error.
 pub(crate) fn config_error(error: ConfigError) -> ProviderError {
     ProviderError::invalid_content(error)
@@ -292,6 +326,7 @@ pub(crate) fn config_error(error: ConfigError) -> ProviderError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use deezly_domain::error::ProviderErrorKind;
     use reqwest::header::HeaderValue;
 
     #[test]
@@ -311,48 +346,34 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(RETRY_AFTER, HeaderValue::from_static("9"));
         let error = status_error(StatusCode::UNAUTHORIZED, &headers, ErrorDomain::Gateway);
-        assert_eq!(
-            error.kind(),
-            deezly_domain::error::ProviderErrorKind::AuthExpired
-        );
-        let error = status_error(StatusCode::UNAUTHORIZED, &headers, ErrorDomain::Public);
-        assert_eq!(
-            error.kind(),
-            deezly_domain::error::ProviderErrorKind::Unavailable
-        );
+        assert_eq!(error.kind(), ProviderErrorKind::AuthExpired);
+        let error = status_error(StatusCode::FORBIDDEN, &headers, ErrorDomain::Public);
+        assert_eq!(error.kind(), ProviderErrorKind::AuthExpired);
+        let error = status_error(StatusCode::UNAUTHORIZED, &headers, ErrorDomain::Media);
+        assert_eq!(error.kind(), ProviderErrorKind::Unavailable);
+        let error = status_error(StatusCode::FORBIDDEN, &headers, ErrorDomain::Media);
+        assert_eq!(error.kind(), ProviderErrorKind::Unavailable);
         let error = status_error(StatusCode::TOO_MANY_REQUESTS, &headers, ErrorDomain::Public);
-        assert_eq!(
-            error.kind(),
-            deezly_domain::error::ProviderErrorKind::RateLimited
-        );
+        assert_eq!(error.kind(), ProviderErrorKind::RateLimited);
         assert_eq!(error.retry_after(), Some(Duration::from_secs(9)));
         let error = status_error(
             StatusCode::SERVICE_UNAVAILABLE,
             &headers,
             ErrorDomain::Gateway,
         );
-        assert_eq!(
-            error.kind(),
-            deezly_domain::error::ProviderErrorKind::RateLimited
-        );
+        assert_eq!(error.kind(), ProviderErrorKind::RateLimited);
         let error = status_error(
             StatusCode::SERVICE_UNAVAILABLE,
             &HeaderMap::new(),
             ErrorDomain::Gateway,
         );
-        assert_eq!(
-            error.kind(),
-            deezly_domain::error::ProviderErrorKind::Unavailable
-        );
+        assert_eq!(error.kind(), ProviderErrorKind::Unavailable);
         let error = status_error(
             StatusCode::NOT_FOUND,
             &HeaderMap::new(),
             ErrorDomain::Public,
         );
-        assert_eq!(
-            error.kind(),
-            deezly_domain::error::ProviderErrorKind::Unavailable
-        );
+        assert_eq!(error.kind(), ProviderErrorKind::Unavailable);
     }
 
     #[test]
@@ -396,10 +417,7 @@ mod tests {
         let error = sleep_or_cancel(Duration::from_secs(30), &cancelled)
             .await
             .expect_err("cancelled");
-        assert_eq!(
-            error.kind(),
-            deezly_domain::error::ProviderErrorKind::Unavailable
-        );
+        assert_eq!(error.kind(), ProviderErrorKind::Unavailable);
         assert!(error.to_string().contains("cancel"));
     }
 
@@ -424,10 +442,12 @@ mod tests {
             .send(&template, &CancellationToken::new())
             .await
             .expect_err("foreign URL");
-        assert_eq!(
-            error.kind(),
-            deezly_domain::error::ProviderErrorKind::InvalidContent
-        );
+        assert_eq!(error.kind(), ProviderErrorKind::InvalidContent);
+        let asset_error = transport
+            .send_asset(&template, &CancellationToken::new())
+            .await
+            .expect_err("foreign asset URL");
+        assert_eq!(asset_error.kind(), ProviderErrorKind::InvalidContent);
     }
 
     #[test]

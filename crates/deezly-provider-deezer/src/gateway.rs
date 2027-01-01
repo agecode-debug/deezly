@@ -8,11 +8,15 @@
     reason = "crate-internal gateway client in a private module; pub would trip unreachable_pub"
 )]
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use deezly_domain::credential::SecretBytes;
 use deezly_domain::error::ProviderError;
 use reqwest::Method;
 use reqwest::header::{CONTENT_TYPE, HeaderValue};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
+use zeroize::Zeroizing;
 
 use crate::config::DeezerConfig;
 use crate::error::DeezerError;
@@ -20,7 +24,7 @@ use crate::http::{
     ErrorDomain, HttpRequestTemplate, Transport, config_error, ensure_allowed_url,
     read_json_bounded, status_error,
 };
-use crate::session::{Session, envelope_error, is_auth_error, value_i64};
+use crate::session::{GatewayAuth, Session, envelope_error, is_auth_error, value_i64};
 
 const GATEWAY_LOG_PATH: &str = "/ajax/gw-light.php";
 const MAX_GATEWAY_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
@@ -156,6 +160,63 @@ impl<'a> GatewayClient<'a> {
         .map(|_| ())
     }
 
+    /// Reads the track token needed for a media licence request.
+    pub(crate) async fn song_data(
+        &self,
+        session: &mut Session,
+        track_id: i64,
+        cancel: &CancellationToken,
+    ) -> Result<SecretBytes, ProviderError> {
+        let value = self
+            .call(
+                session,
+                "song.getData",
+                json!({"sng_id": track_id}),
+                None,
+                true,
+                cancel,
+            )
+            .await?;
+        let token = value
+            .pointer("/results/TRACK_TOKEN")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|token| {
+                !token.is_empty()
+                    && token.len() <= 8192
+                    && token
+                        .bytes()
+                        .all(|byte| byte.is_ascii_graphic() && byte != b'\\')
+            })
+            .ok_or_else(|| {
+                DeezerError::ResponseMismatch {
+                    detail: "track token missing",
+                }
+                .into_invalid()
+            })?;
+        Ok(SecretBytes::new(token.as_bytes().to_vec()))
+    }
+
+    /// Sends one listen report transition through the gateway (no retry).
+    pub(crate) async fn log_listen<S: GatewayAuth + ?Sized>(
+        &self,
+        session: &mut S,
+        track_id: i64,
+        format: &str,
+        stream_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), ProviderError> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |duration| {
+                i64::try_from(duration.as_secs()).unwrap_or(i64::MAX)
+            });
+        let body = listen_report_body(track_id, format, stream_id, now.saturating_sub(1));
+        self.call(session, "log.listen", body, None, false, cancel)
+            .await
+            .map(|_| ())
+    }
+
     /// Adds or removes a track in the account favourites.
     pub(crate) async fn favorite_song(
         &self,
@@ -181,9 +242,9 @@ impl<'a> GatewayClient<'a> {
         .map(|_| ())
     }
 
-    async fn call(
+    async fn call<S: GatewayAuth + ?Sized>(
         &self,
-        session: &mut Session,
+        session: &mut S,
         method: &'static str,
         body: Value,
         token_override: Option<&str>,
@@ -211,13 +272,13 @@ impl<'a> GatewayClient<'a> {
             method: Method::POST,
             url,
             headers,
-            body: Some(body.to_string()),
+            body: Some(Zeroizing::new(body.to_string())),
             log_path: GATEWAY_LOG_PATH,
             idempotent,
         };
         let response = self.transport.send(&template, cancel).await?;
         let response_headers = response.headers().clone();
-        session.cookies.apply_headers(&response_headers);
+        session.apply_response_cookies(&response_headers, &Value::Null);
         let status = response.status();
         if !status.is_success() {
             return Err(status_error(
@@ -256,6 +317,30 @@ impl<'a> GatewayClient<'a> {
     }
 }
 
+/// Builds the verified `log.listen` transition body.
+pub(crate) fn listen_report_body(
+    track_id: i64,
+    format: &str,
+    stream_id: &str,
+    timestamp: i64,
+) -> Value {
+    json!({
+        "params": {
+            "type": 0,
+            "stat": {"seek": 0, "pause": 0, "sync": 0, "next": true},
+            "lt": 1,
+            "timestamp": timestamp,
+            "ts_listen": timestamp,
+            "media": {"id": track_id, "type": "song", "format": format},
+            "payload": {},
+            "dev": {"v": "0.0.0", "t": 0},
+            "ls": [],
+            "is_shuffle": false,
+            "stream_id": stream_id,
+        }
+    })
+}
+
 fn parse_created_playlist_id(value: &Value) -> Option<i64> {
     let results = value.get("results")?;
     if let Some(id) = value_i64(results).filter(|id| *id > 0) {
@@ -271,6 +356,21 @@ fn parse_created_playlist_id(value: &Value) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listen_report_body_matches_the_verified_shape() {
+        let body = listen_report_body(3_135_556, "FLAC", "synthetic-stream-id", 1_700_000_000);
+        let params = &body["params"];
+        assert_eq!(params["type"], json!(0));
+        assert_eq!(params["lt"], json!(1));
+        assert_eq!(params["timestamp"], json!(1_700_000_000));
+        assert_eq!(params["ts_listen"], json!(1_700_000_000));
+        assert_eq!(params["media"]["id"], json!(3_135_556));
+        assert_eq!(params["media"]["type"], json!("song"));
+        assert_eq!(params["media"]["format"], json!("FLAC"));
+        assert_eq!(params["stat"]["next"], json!(true));
+        assert_eq!(params["stream_id"], json!("synthetic-stream-id"));
+    }
 
     #[test]
     fn created_playlist_id_accepts_number_and_object_shapes() {

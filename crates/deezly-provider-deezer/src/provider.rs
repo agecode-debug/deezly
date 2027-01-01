@@ -1,15 +1,15 @@
-//! Unofficial Deezer provider implementation (M3 increment 4).
+//! Unofficial Deezer provider implementation (M3 increments 4 and 5).
 //!
 //! Implements session validation, public catalogue and search, account library
-//! operations and the shared rate limiter. Playback resolution, runtime key
-//! retrieval, in-memory decryption and listen reporting arrive in increment 5.
+//! operations, the shared rate limiter, media resolution, runtime key handling,
+//! in-memory decryption and listen reporting.
 
 use std::fmt;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use deezly_domain::capability::{Capabilities, Support};
-use deezly_domain::credential::CredentialStore;
+use deezly_domain::credential::{CredentialStore, SecretBytes};
 use deezly_domain::error::ProviderError;
 use deezly_domain::ids::{AlbumId, ArtistId, PlaylistId, TrackId};
 use deezly_domain::model::{
@@ -17,9 +17,9 @@ use deezly_domain::model::{
 };
 use deezly_domain::page::{Cursor, Page};
 use deezly_domain::playlist::validate_title;
-use deezly_domain::provider::{AudioSource, MusicProvider};
+use deezly_domain::provider::{AudioReader, AudioSource, MusicProvider};
 use serde_json::Value;
-use tokio::sync::{Mutex, MutexGuard};
+use tokio::sync::{MutexGuard, Semaphore};
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
@@ -28,10 +28,15 @@ use crate::catalogue::{
     parse_offset,
 };
 use crate::config::DeezerConfig;
+use crate::crypto::{BLOCK_SIZE, MAX_CHUNK_BYTES, decrypt_striped, derive_track_key};
 use crate::error::DeezerError;
 use crate::gateway::GatewayClient;
 use crate::http::Transport;
-use crate::session::{DeezerEntitlement, Session, credential_key, parse_user_data};
+use crate::key::RuntimeKeyClient;
+use crate::media::{
+    LISTEN_REPORT_THRESHOLD_BYTES, MAX_CDN_REQUESTS_IN_FLIGHT, MediaPlayback, MediaTokens,
+};
+use crate::session::{DeezerEntitlement, Session, SessionState, credential_key, parse_user_data};
 use crate::{
     PROVIDER_ID, QUALITY_FLAC, QUALITY_LABEL_BETTER, QUALITY_LABEL_HIFI, QUALITY_LABEL_STANDARD,
     QUALITY_MP3_128, QUALITY_MP3_320, RATE_BUDGET,
@@ -91,9 +96,9 @@ pub fn declared_capabilities() -> Capabilities {
 pub struct DeezerProvider {
     config: DeezerConfig,
     credentials: Arc<dyn CredentialStore>,
-    transport: Transport,
-    session: Mutex<Option<Session>>,
-    entitlement: RwLock<Option<DeezerEntitlement>>,
+    transport: Arc<Transport>,
+    state: Arc<SessionState>,
+    cdn_permits: Arc<Semaphore>,
 }
 
 impl fmt::Debug for DeezerProvider {
@@ -112,23 +117,20 @@ impl DeezerProvider {
         config: DeezerConfig,
         credentials: Arc<dyn CredentialStore>,
     ) -> Result<Self, ProviderError> {
-        let transport = Transport::new(&config)?;
+        let transport = Arc::new(Transport::new(&config)?);
         Ok(Self {
             config,
             credentials,
             transport,
-            session: Mutex::new(None),
-            entitlement: RwLock::new(None),
+            state: Arc::new(SessionState::new()),
+            cdn_permits: Arc::new(Semaphore::new(MAX_CDN_REQUESTS_IN_FLIGHT)),
         })
     }
 
     /// Returns the current account streaming entitlement, if authenticated.
     #[must_use]
     pub fn entitlement(&self) -> Option<DeezerEntitlement> {
-        match self.entitlement.read() {
-            Ok(guard) => *guard,
-            Err(poisoned) => *poisoned.into_inner(),
-        }
+        self.state.entitlement()
     }
 
     /// Returns the quality identifiers allowed by the current entitlement.
@@ -149,28 +151,46 @@ impl DeezerProvider {
     /// The stored credential is left to the application's sign-out service
     /// (M3 increment 6) so a single expiry never deletes another session's data.
     pub async fn clear_session(&self) {
-        *self.session.lock().await = None;
-        self.store_entitlement(None);
+        self.state.clear().await;
+    }
+
+    /// Sets the runtime master key for the current session only (16 bytes).
+    ///
+    /// The key is held in `SecretBytes`, never persisted or logged, and is
+    /// dropped when the session expires or is cleared. A manual key replaces
+    /// the lazy runtime fetch for this session. When no session is open yet,
+    /// the stored credential opens it first; an anonymous provider (no stored
+    /// credential) is refused with `AuthExpired` before any network call.
+    pub async fn set_session_key(
+        &self,
+        key: &[u8],
+        cancel: &CancellationToken,
+    ) -> Result<(), ProviderError> {
+        if cancel.is_cancelled() {
+            return Err(ProviderError::cancelled());
+        }
+        if key.len() != 16 {
+            return Err(DeezerError::InvalidSessionKey.into_invalid());
+        }
+        self.ensure_session(cancel).await?;
+        let mut guard = self.lock_session(cancel).await?;
+        let Some(session) = guard.as_mut() else {
+            return Err(DeezerError::AnonymousSession.into_auth());
+        };
+        session.master_key = Some(SecretBytes::new(key.to_vec()));
+        drop(guard);
+        Ok(())
     }
 
     async fn lock_session<'a>(
         &'a self,
         cancel: &CancellationToken,
     ) -> Result<MutexGuard<'a, Option<Session>>, ProviderError> {
-        if cancel.is_cancelled() {
-            return Err(ProviderError::cancelled());
-        }
-        tokio::select! {
-            guard = self.session.lock() => Ok(guard),
-            () = cancel.cancelled() => Err(ProviderError::cancelled()),
-        }
+        self.state.lock(cancel).await
     }
 
     fn store_entitlement(&self, value: Option<DeezerEntitlement>) {
-        match self.entitlement.write() {
-            Ok(mut guard) => *guard = value,
-            Err(poisoned) => *poisoned.into_inner() = value,
-        }
+        self.state.store_entitlement(value);
     }
 
     fn load_credential(&self) -> Result<Zeroizing<String>, ProviderError> {
@@ -612,13 +632,100 @@ impl MusicProvider for DeezerProvider {
         if cancel.is_cancelled() {
             return Err(ProviderError::cancelled());
         }
-        parse_id(track_id.as_str(), "track")?;
+        let track = parse_id(track_id.as_str(), "track")?;
         if let Some(requested) = quality
             && !matches!(requested, QUALITY_MP3_128 | QUALITY_MP3_320 | QUALITY_FLAC)
         {
             return Err(DeezerError::InvalidIdentifier { entity: "quality" }.into_invalid());
         }
-        Err(DeezerError::PlaybackNotEnabled.into_unavailable())
+        self.ensure_session(cancel).await?;
+        let needs_key = {
+            let guard = self.lock_session(cancel).await?;
+            let Some(session) = guard.as_ref() else {
+                return Err(DeezerError::AnonymousSession.into_auth());
+            };
+            let _ = choose_quality(session.entitlement, quality)?;
+            if session.license_token.is_none() {
+                return Err(DeezerError::LicenseUnavailable.into_unavailable());
+            }
+            let needs_key = session.master_key.is_none();
+            drop(guard);
+            needs_key
+        };
+        let pre_fetched_key = if needs_key {
+            Some(
+                RuntimeKeyClient::new(&self.config, &self.transport)
+                    .fetch(cancel)
+                    .await?,
+            )
+        } else {
+            None
+        };
+        let prepared = {
+            let mut guard = self.lock_session(cancel).await?;
+            let Some(session) = guard.as_mut() else {
+                return Err(DeezerError::AnonymousSession.into_auth());
+            };
+            let chosen = choose_quality(session.entitlement, quality)?;
+            let Some(license) = session.license_token.as_ref() else {
+                return Err(DeezerError::LicenseUnavailable.into_unavailable());
+            };
+            let license_token = SecretBytes::new(license.expose().to_vec());
+            let master_key = if let Some(key) = &session.master_key {
+                SecretBytes::new(key.expose().to_vec())
+            } else if let Some(fetched) = pre_fetched_key {
+                let copy = SecretBytes::new(fetched.expose().to_vec());
+                session.master_key = Some(fetched);
+                copy
+            } else {
+                return Err(DeezerError::KeyUnavailable.into_unavailable());
+            };
+            let gateway = GatewayClient::new(&self.config, &self.transport);
+            let result = match gateway.song_data(session, track, cancel).await {
+                Ok(track_token) => Ok((license_token, track_token, master_key, chosen)),
+                Err(error) => Err(error),
+            };
+            drop(guard);
+            result
+        };
+        let (license_token, track_token, master_key, chosen) = match prepared {
+            Ok(values) => values,
+            Err(error) => return self.finish_authenticated(Err(error)).await,
+        };
+        let track_key = derive_track_key(&track.to_string(), &master_key)?;
+        let playback = Arc::new(MediaPlayback::new(
+            self.config.clone(),
+            Arc::clone(&self.transport),
+            Arc::clone(&self.state),
+            Arc::clone(&self.cdn_permits),
+            track,
+            MediaTokens {
+                license_token,
+                track_token,
+                format: chosen.to_owned(),
+            },
+        ));
+        let mut source = playback.resolve_grant(cancel).await?;
+        let total = playback.probe_length(&mut source, cancel).await?;
+        let codec = if chosen == QUALITY_FLAC {
+            "flac"
+        } else {
+            "mp3"
+        };
+        let reader = DeezerAudioReader {
+            playback,
+            source,
+            total,
+            track_key,
+            consumed: 0,
+            reported: false,
+        };
+        Ok(AudioSource::new(
+            Some(total),
+            true,
+            Some(codec.to_owned()),
+            reader,
+        ))
     }
 
     async fn lyrics(
@@ -627,5 +734,108 @@ impl MusicProvider for DeezerProvider {
         _cancel: &CancellationToken,
     ) -> Result<String, ProviderError> {
         Err(ProviderError::unsupported())
+    }
+}
+
+fn choose_quality(
+    entitlement: DeezerEntitlement,
+    requested: Option<&str>,
+) -> Result<&'static str, ProviderError> {
+    match requested {
+        Some(quality) if entitlement.is_entitled(quality) => match quality {
+            QUALITY_MP3_128 => Ok(QUALITY_MP3_128),
+            QUALITY_MP3_320 => Ok(QUALITY_MP3_320),
+            QUALITY_FLAC => Ok(QUALITY_FLAC),
+            _ => Err(DeezerError::InvalidIdentifier { entity: "quality" }.into_invalid()),
+        },
+        Some(_) => Err(DeezerError::QualityNotEntitled.into_unavailable()),
+        None => entitlement
+            .highest_quality()
+            .ok_or_else(ProviderError::unsupported),
+    }
+}
+
+struct DeezerAudioReader {
+    playback: Arc<MediaPlayback>,
+    source: Zeroizing<String>,
+    total: u64,
+    track_key: SecretBytes,
+    consumed: u64,
+    reported: bool,
+}
+
+#[async_trait]
+impl AudioReader for DeezerAudioReader {
+    async fn read_range(
+        &mut self,
+        start: u64,
+        length: usize,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<u8>, ProviderError> {
+        if cancel.is_cancelled() {
+            return Err(ProviderError::cancelled());
+        }
+        if length == 0 || start >= self.total {
+            return Ok(Vec::new());
+        }
+        let end_exclusive = start.saturating_add(length as u64).min(self.total);
+        let mut remaining = usize::try_from(end_exclusive - start).map_err(|_| {
+            DeezerError::StreamCorrupt {
+                detail: "requested range is too large",
+            }
+            .into_invalid()
+        })?;
+        let (mut fetch_start, _, mut drop_prefix) = crate::crypto::block_align(start);
+        let mut output = Vec::with_capacity(remaining);
+        while remaining > 0 {
+            let needed_end = fetch_start
+                .saturating_add(drop_prefix as u64)
+                .saturating_add(remaining as u64)
+                .min(self.total);
+            let block = BLOCK_SIZE as u64;
+            let block_end = needed_end.div_ceil(block).saturating_mul(block);
+            let chunk_end = block_end
+                .min(fetch_start.saturating_add(MAX_CHUNK_BYTES as u64))
+                .min(self.total);
+            if chunk_end <= fetch_start {
+                return Err(DeezerError::StreamCorrupt {
+                    detail: "reader range made no progress",
+                }
+                .into_invalid());
+            }
+            let fetch = self
+                .playback
+                .fetch_range(&mut self.source, fetch_start, chunk_end - 1, cancel)
+                .await?;
+            if fetch.total != self.total {
+                return Err(DeezerError::StreamCorrupt {
+                    detail: "stream length changed between reads",
+                }
+                .into_invalid());
+            }
+            let plain = Zeroizing::new(decrypt_striped(
+                &fetch.bytes,
+                fetch_start / block,
+                drop_prefix,
+                &self.track_key,
+            )?);
+            let wanted = remaining.min(plain.len());
+            if wanted == 0 {
+                return Err(DeezerError::StreamCorrupt {
+                    detail: "decrypted range was empty",
+                }
+                .into_invalid());
+            }
+            output.extend_from_slice(&plain[..wanted]);
+            remaining -= wanted;
+            fetch_start = chunk_end;
+            drop_prefix = 0;
+            self.consumed = self.consumed.saturating_add(wanted as u64);
+            if !self.reported && self.consumed >= LISTEN_REPORT_THRESHOLD_BYTES {
+                self.reported = true;
+                self.playback.spawn_listen_report();
+            }
+        }
+        Ok(output)
     }
 }
