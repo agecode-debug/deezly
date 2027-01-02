@@ -14,7 +14,7 @@ pub(crate) struct Migration {
 }
 
 /// Schema version supported by this build.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Ordered migration list; never edit an entry already released.
 #[expect(
@@ -29,5 +29,9 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 2,
         sql: include_str!("0002_local_library.sql"),
+    },
+    Migration {
+        version: 3,
+        sql: include_str!("0003_settings_and_metadata_cache.sql"),
     },
 ];

@@ -13,8 +13,9 @@ use deezly_domain::model::Playlist;
 use deezly_domain::playlist::{self, PlaylistRuleError};
 use deezly_domain::snapshot::QueueSnapshot;
 use deezly_domain::store::{
-    IndexedTrack, LibraryFolder, LibraryIndex, LocalFavouritesStore, LocalPlaylistStore,
-    QueueSnapshotStore, StoreError,
+    CacheEntityKind, CacheEntry, CacheFreshness, CachePolicy, CachePurgeResult, CacheStats,
+    CachedMetadata, IndexedTrack, LibraryFolder, LibraryIndex, LocalFavouritesStore,
+    LocalPlaylistStore, MetadataCache, QueueSnapshotStore, SettingsStore, StoreError,
 };
 use directories::BaseDirs;
 use rusqlite::{Connection, ErrorCode, Transaction, params};
@@ -30,6 +31,7 @@ pub const APP_DIR_NAME: &str = "app.deezly.music";
 pub const DATABASE_FILE_NAME: &str = "deezly.db";
 
 const BUSY_TIMEOUT_MS: u64 = 5000;
+const CACHE_POLICY: CachePolicy = CachePolicy::standard();
 
 /// Report of a quarantined corrupt database file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -611,6 +613,343 @@ impl LocalFavouritesStore for SqliteStore {
     }
 }
 
+#[async_trait]
+impl SettingsStore for SqliteStore {
+    async fn get_setting(&self, key: &str) -> Result<Option<String>, StoreError> {
+        validate_setting_key(key)?;
+        let key = key.to_owned();
+        self.submit(move |connection| {
+            match connection.query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![key],
+                |row| row.get::<_, String>(0),
+            ) {
+                Ok(value) => Ok(Some(value)),
+                Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+                Err(error) => Err(StoreError::backend(error)),
+            }
+        })
+        .await
+    }
+
+    async fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        validate_setting_key(key)?;
+        let key = key.to_owned();
+        let value = value.to_owned();
+        self.submit(move |connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            transaction
+                .execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2) \
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value],
+                )
+                .map_err(StoreError::backend)?;
+            transaction.commit().map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn remove_setting(&self, key: &str) -> Result<bool, StoreError> {
+        validate_setting_key(key)?;
+        let key = key.to_owned();
+        self.submit(move |connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            let deleted = transaction
+                .execute("DELETE FROM settings WHERE key = ?1", params![key])
+                .map_err(StoreError::backend)?;
+            transaction.commit().map_err(StoreError::backend)?;
+            Ok(deleted > 0)
+        })
+        .await
+    }
+}
+
+#[async_trait]
+impl MetadataCache for SqliteStore {
+    async fn get_metadata(
+        &self,
+        provider_id: &str,
+        kind: CacheEntityKind,
+        entity_id: &str,
+        now_unix_seconds: i64,
+    ) -> Result<Option<CachedMetadata>, StoreError> {
+        validate_cache_key(provider_id, entity_id)?;
+        let provider_id = provider_id.to_owned();
+        let entity_id = entity_id.to_owned();
+        let policy = CACHE_POLICY;
+        self.submit(move |connection| {
+            let row = connection.query_row(
+                "SELECT payload_json, size_bytes, fetched_at, last_used_at \
+                 FROM metadata_cache \
+                 WHERE provider_id = ?1 AND entity_kind = ?2 AND entity_id = ?3",
+                params![provider_id, kind.as_str(), entity_id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, i64>(3)?,
+                    ))
+                },
+            );
+            let (payload_json, size_bytes, fetched_at, last_used_at) = match row {
+                Ok(values) => values,
+                Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+                Err(error) => return Err(StoreError::backend(error)),
+            };
+            let size_matches =
+                u64::try_from(size_bytes).ok() == u64::try_from(payload_json.len()).ok();
+            let payload_valid = validate_cache_payload(&payload_json).is_ok();
+            let too_large = payload_json.len() > policy.max_entry_bytes;
+            let expired = policy.freshness(fetched_at, now_unix_seconds) == CacheFreshness::Expired;
+            if !size_matches || !payload_valid || too_large || expired {
+                let transaction = connection.transaction().map_err(StoreError::backend)?;
+                transaction
+                    .execute(
+                        "DELETE FROM metadata_cache \
+                         WHERE provider_id = ?1 AND entity_kind = ?2 AND entity_id = ?3",
+                        params![provider_id, kind.as_str(), entity_id],
+                    )
+                    .map_err(StoreError::backend)?;
+                transaction.commit().map_err(StoreError::backend)?;
+                return Ok(None);
+            }
+            let size_bytes = u64::try_from(size_bytes).unwrap_or(0);
+            let new_last_used = last_used_at.max(now_unix_seconds);
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            transaction
+                .execute(
+                    "UPDATE metadata_cache SET last_used_at = ?4 \
+                     WHERE provider_id = ?1 AND entity_kind = ?2 AND entity_id = ?3",
+                    params![provider_id, kind.as_str(), entity_id, new_last_used],
+                )
+                .map_err(StoreError::backend)?;
+            transaction.commit().map_err(StoreError::backend)?;
+            Ok(Some(CachedMetadata {
+                provider_id,
+                kind,
+                entity_id,
+                payload_json,
+                size_bytes,
+                fetched_at,
+                last_used_at: new_last_used,
+            }))
+        })
+        .await
+    }
+
+    async fn put_metadata(&self, entry: &CacheEntry) -> Result<bool, StoreError> {
+        validate_cache_key(&entry.provider_id, &entry.entity_id)?;
+        validate_cache_payload(&entry.payload_json)?;
+        let policy = CACHE_POLICY;
+        if entry.payload_json.len() > policy.max_entry_bytes {
+            return Ok(false);
+        }
+        let size_i64 = i64::try_from(entry.payload_json.len()).map_err(|_| {
+            StoreError::InvalidData("cache entry size exceeds the supported range".to_owned())
+        })?;
+        let provider_id = entry.provider_id.clone();
+        let kind = entry.kind;
+        let entity_id = entry.entity_id.clone();
+        let payload_json = entry.payload_json.clone();
+        let fetched_at = entry.fetched_at;
+        self.submit(move |connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            transaction
+                .execute(
+                    "INSERT INTO metadata_cache \
+                     (provider_id, entity_kind, entity_id, payload_json, size_bytes, \
+                      fetched_at, last_used_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                     ON CONFLICT(provider_id, entity_kind, entity_id) DO UPDATE SET \
+                     payload_json = excluded.payload_json, \
+                     size_bytes = excluded.size_bytes, \
+                     fetched_at = excluded.fetched_at, \
+                     last_used_at = excluded.last_used_at",
+                    params![
+                        provider_id,
+                        kind.as_str(),
+                        entity_id,
+                        payload_json,
+                        size_i64,
+                        fetched_at,
+                        fetched_at
+                    ],
+                )
+                .map_err(StoreError::backend)?;
+            let cap = i64::try_from(policy.max_total_bytes).unwrap_or(i64::MAX);
+            let mut total: i64 = transaction
+                .query_row(
+                    "SELECT COALESCE(SUM(size_bytes), 0) FROM metadata_cache",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(StoreError::backend)?;
+            while total > cap {
+                let victim = match transaction.query_row(
+                    "SELECT rowid, size_bytes FROM metadata_cache \
+                     WHERE NOT (provider_id = ?1 AND entity_kind = ?2 AND entity_id = ?3) \
+                     ORDER BY last_used_at ASC, fetched_at ASC, \
+                     provider_id ASC, entity_kind ASC, entity_id ASC LIMIT 1",
+                    params![provider_id, kind.as_str(), entity_id],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+                ) {
+                    Ok(victim) => Some(victim),
+                    Err(rusqlite::Error::QueryReturnedNoRows) => None,
+                    Err(error) => return Err(StoreError::backend(error)),
+                };
+                let Some((rowid, victim_size)) = victim else {
+                    break;
+                };
+                transaction
+                    .execute(
+                        "DELETE FROM metadata_cache WHERE rowid = ?1",
+                        params![rowid],
+                    )
+                    .map_err(StoreError::backend)?;
+                total = total.saturating_sub(victim_size);
+            }
+            if total > cap {
+                return Ok(false);
+            }
+            transaction.commit().map_err(StoreError::backend)?;
+            vacuum_if_needed(connection, &policy)?;
+            Ok(true)
+        })
+        .await
+    }
+
+    async fn delete_metadata(
+        &self,
+        provider_id: &str,
+        kind: CacheEntityKind,
+        entity_id: &str,
+    ) -> Result<bool, StoreError> {
+        validate_cache_key(provider_id, entity_id)?;
+        let provider_id = provider_id.to_owned();
+        let entity_id = entity_id.to_owned();
+        self.submit(move |connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            let deleted = transaction
+                .execute(
+                    "DELETE FROM metadata_cache \
+                     WHERE provider_id = ?1 AND entity_kind = ?2 AND entity_id = ?3",
+                    params![provider_id, kind.as_str(), entity_id],
+                )
+                .map_err(StoreError::backend)?;
+            transaction.commit().map_err(StoreError::backend)?;
+            Ok(deleted > 0)
+        })
+        .await
+    }
+
+    async fn cleanup_expired(&self, now_unix_seconds: i64) -> Result<CachePurgeResult, StoreError> {
+        let policy = CACHE_POLICY;
+        let cutoff = cache_stale_cutoff(now_unix_seconds, &policy);
+        self.submit(move |connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            let (removed, bytes): (i64, i64) = transaction
+                .query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) \
+                     FROM metadata_cache WHERE fetched_at < ?1",
+                    params![cutoff],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(StoreError::backend)?;
+            transaction
+                .execute(
+                    "DELETE FROM metadata_cache WHERE fetched_at < ?1",
+                    params![cutoff],
+                )
+                .map_err(StoreError::backend)?;
+            transaction.commit().map_err(StoreError::backend)?;
+            vacuum_if_needed(connection, &policy)?;
+            Ok(CachePurgeResult {
+                removed_entries: u64::try_from(removed).unwrap_or(0),
+                reclaimed_bytes: u64::try_from(bytes).unwrap_or(0),
+            })
+        })
+        .await
+    }
+
+    async fn cache_stats(&self) -> Result<CacheStats, StoreError> {
+        self.submit(|connection| {
+            let (entries, total_bytes): (i64, i64) = connection
+                .query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM metadata_cache",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(StoreError::backend)?;
+            Ok(CacheStats {
+                entries: u64::try_from(entries).unwrap_or(0),
+                total_bytes: u64::try_from(total_bytes).unwrap_or(0),
+            })
+        })
+        .await
+    }
+
+    async fn purge_provider_cache(
+        &self,
+        provider_id: &str,
+    ) -> Result<CachePurgeResult, StoreError> {
+        validate_provider_id(provider_id)?;
+        let provider_id = provider_id.to_owned();
+        let policy = CACHE_POLICY;
+        self.submit(move |connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            let (removed, bytes): (i64, i64) = transaction
+                .query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) \
+                     FROM metadata_cache WHERE provider_id = ?1",
+                    params![provider_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(StoreError::backend)?;
+            transaction
+                .execute(
+                    "DELETE FROM metadata_cache WHERE provider_id = ?1",
+                    params![provider_id],
+                )
+                .map_err(StoreError::backend)?;
+            transaction.commit().map_err(StoreError::backend)?;
+            vacuum_if_needed(connection, &policy)?;
+            Ok(CachePurgeResult {
+                removed_entries: u64::try_from(removed).unwrap_or(0),
+                reclaimed_bytes: u64::try_from(bytes).unwrap_or(0),
+            })
+        })
+        .await
+    }
+
+    async fn purge_all_cache(&self) -> Result<CachePurgeResult, StoreError> {
+        self.submit(|connection| {
+            let transaction = connection.transaction().map_err(StoreError::backend)?;
+            let (removed, bytes): (i64, i64) = transaction
+                .query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM metadata_cache",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(StoreError::backend)?;
+            transaction
+                .execute("DELETE FROM metadata_cache", [])
+                .map_err(StoreError::backend)?;
+            transaction.commit().map_err(StoreError::backend)?;
+            connection
+                .execute_batch("VACUUM")
+                .map_err(StoreError::backend)?;
+            Ok(CachePurgeResult {
+                removed_entries: u64::try_from(removed).unwrap_or(0),
+                reclaimed_bytes: u64::try_from(bytes).unwrap_or(0),
+            })
+        })
+        .await
+    }
+}
+
 enum OpenFailure {
     Corrupt,
     NewerSchema { found: u32, supported: u32 },
@@ -681,7 +1020,24 @@ fn prepare_connection(connection: &mut Connection, is_file: bool) -> Result<(), 
         });
     }
     apply_pragmas(connection, is_file)?;
-    apply_migrations(connection, found)
+    apply_migrations(connection, found)?;
+    ensure_incremental_vacuum(connection)
+}
+
+fn ensure_incremental_vacuum(connection: &Connection) -> Result<(), OpenFailure> {
+    let mode: i64 = connection
+        .pragma_query_value(None, "auto_vacuum", |row| row.get(0))
+        .map_err(classify_sqlite_error)?;
+    if mode == 2 {
+        return Ok(());
+    }
+    connection
+        .pragma_update(None, "auto_vacuum", "INCREMENTAL")
+        .map_err(classify_sqlite_error)?;
+    connection
+        .execute_batch("VACUUM")
+        .map_err(classify_sqlite_error)?;
+    Ok(())
 }
 
 fn check_quick_check(connection: &Connection) -> Result<(), OpenFailure> {
@@ -949,6 +1305,69 @@ impl RawIndexedTrack {
             modified_at: self.modified_at,
         })
     }
+}
+
+fn validate_setting_key(key: &str) -> Result<(), StoreError> {
+    if key.trim().is_empty() {
+        return Err(StoreError::InvalidData("setting key is empty".to_owned()));
+    }
+    Ok(())
+}
+
+fn validate_provider_id(provider_id: &str) -> Result<(), StoreError> {
+    if provider_id.trim().is_empty() {
+        return Err(StoreError::InvalidData(
+            "cache provider id is empty".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_cache_key(provider_id: &str, entity_id: &str) -> Result<(), StoreError> {
+    validate_provider_id(provider_id)?;
+    if entity_id.trim().is_empty() {
+        return Err(StoreError::InvalidData(
+            "cache entity id is empty".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_cache_payload(payload: &str) -> Result<(), StoreError> {
+    match serde_json::from_str::<serde_json::Value>(payload) {
+        Ok(serde_json::Value::Object(_)) => Ok(()),
+        Ok(_) => Err(StoreError::InvalidData(
+            "cache payload is not a JSON object".to_owned(),
+        )),
+        Err(error) => Err(StoreError::InvalidData(format!(
+            "cache payload is not valid JSON: {error}"
+        ))),
+    }
+}
+
+fn cache_stale_cutoff(now_unix_seconds: i64, policy: &CachePolicy) -> i64 {
+    let window = i64::try_from(policy.stale_window.as_secs()).unwrap_or(i64::MAX);
+    now_unix_seconds.saturating_sub(window)
+}
+
+fn vacuum_if_needed(connection: &Connection, policy: &CachePolicy) -> Result<(), StoreError> {
+    let free_pages: i64 = connection
+        .query_row("PRAGMA freelist_count", [], |row| row.get(0))
+        .map_err(StoreError::backend)?;
+    let page_size: i64 = connection
+        .query_row("PRAGMA page_size", [], |row| row.get(0))
+        .map_err(StoreError::backend)?;
+    let free_bytes = u64::try_from(free_pages)
+        .unwrap_or(0)
+        .saturating_mul(u64::try_from(page_size).unwrap_or(0));
+    if free_bytes > policy.incremental_vacuum_threshold_bytes {
+        let mut statement = connection
+            .prepare("PRAGMA incremental_vacuum")
+            .map_err(StoreError::backend)?;
+        let mut rows = statement.query([]).map_err(StoreError::backend)?;
+        while rows.next().map_err(StoreError::backend)?.is_some() {}
+    }
+    Ok(())
 }
 
 fn validate_relative_path(path: &str) -> Result<(), StoreError> {
