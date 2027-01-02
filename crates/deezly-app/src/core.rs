@@ -762,6 +762,7 @@ struct StartInfo {
     source: &'static str,
     format: String,
     threshold_ms: u64,
+    duration_ms: Option<u64>,
 }
 
 struct ActivePipeline {
@@ -805,7 +806,12 @@ enum InternalEvent {
     BrowseReady {
         request_id: u64,
         provider_id: String,
-        result: Result<(BrowseResult, bool), ProviderError>,
+        result: Result<(BrowseResult, bool, Option<ProviderErrorKind>), ProviderError>,
+    },
+    SignInDone {
+        request_id: u64,
+        provider_id: String,
+        result: Result<Account, OperationError>,
     },
     OperationDone {
         provider_id: Option<String>,
@@ -1055,6 +1061,7 @@ impl Actor {
         let changed = self.view_tx.borrow().clone() != model;
         if changed {
             self.view_tx.send_replace(model);
+            self.notifier.notify();
         }
     }
 
@@ -1384,10 +1391,14 @@ impl Actor {
     async fn command_seek(&mut self, target_ms: u64) -> bool {
         self.cancel_browse();
         let seek_result = if let Some(active) = self.pipeline.as_mut() {
-            let target = Duration::from_millis(target_ms);
+            let clamped = self
+                .playback
+                .duration_ms()
+                .map_or(target_ms, |duration| target_ms.min(duration));
+            let target = Duration::from_millis(clamped);
             let result = active.handle.seek(target);
             if result.is_ok() {
-                active.pending_seek_ms = Some(target_ms);
+                active.pending_seek_ms = Some(clamped);
             }
             Some(result)
         } else {
@@ -1653,7 +1664,7 @@ impl Actor {
         false
     }
 
-    async fn handle_sign_in(&self, provider_id: String, credential: SecretBytes) -> bool {
+    async fn handle_sign_in(&mut self, provider_id: String, credential: SecretBytes) -> bool {
         let Some(entry) = self.providers.entry(&provider_id) else {
             self.emit(Event::Error {
                 message_key: ERROR_KEY_PROVIDER_UNAVAILABLE,
@@ -1663,7 +1674,9 @@ impl Actor {
             return false;
         };
         let provider = Arc::clone(&entry.provider);
-        let token = self.browse_token.child_token();
+        self.cancel_browse();
+        let request_id = self.browse_request;
+        let token = self.browse_token.clone();
         let internal_tx = self.internal_tx.clone();
         let credentials = Arc::clone(&self.credentials);
         let id_for_task = provider_id.clone();
@@ -1671,22 +1684,34 @@ impl Actor {
             let result = provider
                 .authenticate(credential_text(&credential), &token)
                 .await;
-            let outcome = match result {
+            if token.is_cancelled() {
+                return;
+            }
+            let result = match result {
                 Ok(account) => {
                     let key = CredentialKey::new(
                         ProviderId::new(id_for_task.as_str()),
                         CredentialKind::SessionCookie,
                     );
-                    match credentials.store(&key, &SecretBytes::new(credential.expose().to_vec())) {
-                        Ok(()) => Ok(OperationOutcome::SignedIn(account)),
+                    let stored =
+                        credentials.store(&key, &SecretBytes::new(credential.expose().to_vec()));
+                    if token.is_cancelled() {
+                        if stored.is_ok() {
+                            let _ = credentials.delete(&key);
+                        }
+                        return;
+                    }
+                    match stored {
+                        Ok(()) => Ok(account),
                         Err(error) => Err(OperationError::Credential(error)),
                     }
                 }
                 Err(error) => Err(OperationError::Provider(error)),
             };
-            let _ = internal_tx.send(InternalEvent::OperationDone {
-                provider_id: Some(id_for_task),
-                result: outcome,
+            let _ = internal_tx.send(InternalEvent::SignInDone {
+                request_id,
+                provider_id: id_for_task,
+                result,
             });
         });
         false
@@ -1962,6 +1987,19 @@ impl Actor {
                     self.on_browse_ready(provider_id, result).await;
                 }
             }
+            InternalEvent::SignInDone {
+                request_id,
+                provider_id,
+                result,
+            } => {
+                if request_id == self.browse_request {
+                    self.on_operation_done(
+                        Some(provider_id),
+                        result.map(OperationOutcome::SignedIn),
+                    )
+                    .await;
+                }
+            }
             InternalEvent::OperationDone {
                 provider_id,
                 result,
@@ -1983,7 +2021,18 @@ impl Actor {
         }
         self.measurement
             .track_started(info.source, item.track_id.as_str());
-        let start_ms = self.playback.position_ms();
+        let position = self.playback.position_ms();
+        let duration_ms = info.duration_ms;
+        self.playback = Playback::new();
+        let _ = self.playback.play(duration_ms);
+        if position > 0 {
+            let _ = self.playback.seek(position);
+        }
+        let start_ms = if position > 0 {
+            duration_ms.map_or(position, |duration| position.min(duration))
+        } else {
+            0
+        };
         let active = ActivePipeline {
             item,
             handle: *handle,
@@ -2092,13 +2141,23 @@ impl Actor {
             PipelineEvent::StateChanged(state) => self.on_pipeline_state(state).await,
             PipelineEvent::Seeked { position } => {
                 let position_ms = u64::try_from(position.as_millis()).unwrap_or(u64::MAX);
-                if let Some(active) = self.pipeline.as_mut() {
-                    active.pending_seek_ms = None;
-                }
-                if matches!(
-                    self.playback.state(),
-                    PlaybackState::Playing | PlaybackState::Paused
-                ) {
+                let accepted = match self.pipeline.as_mut() {
+                    Some(active) => match active.pending_seek_ms {
+                        Some(target) if target == position_ms => {
+                            active.pending_seek_ms = None;
+                            true
+                        }
+                        Some(_) => false,
+                        None => true,
+                    },
+                    None => true,
+                };
+                if accepted
+                    && matches!(
+                        self.playback.state(),
+                        PlaybackState::Playing | PlaybackState::Paused
+                    )
+                {
                     let _ = self.playback.seek(position_ms);
                     self.publish();
                 }
@@ -2207,10 +2266,16 @@ impl Actor {
     async fn on_browse_ready(
         &self,
         provider_id: String,
-        result: Result<(BrowseResult, bool), ProviderError>,
+        result: Result<(BrowseResult, bool, Option<ProviderErrorKind>), ProviderError>,
     ) {
         match result {
-            Ok((result, stale)) => {
+            Ok((result, stale, refresh_error)) => {
+                if refresh_error == Some(ProviderErrorKind::AuthExpired) {
+                    let error = ProviderError::auth_expired(io::Error::other(
+                        "cached metadata refresh failed with an expired session",
+                    ));
+                    self.handle_auth_expired(&error).await;
+                }
                 self.emit(Event::BrowseLoaded {
                     provider_id,
                     result,
@@ -2472,12 +2537,16 @@ fn start_audio_pipeline(
         info.container, info.sample_rate, info.channels
     );
     let threshold_ms = if source_kind == "deezer" { 1_000 } else { 250 };
+    let duration_ms = info
+        .duration
+        .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX));
     Ok((
         handle,
         StartInfo {
             source: source_kind,
             format,
             threshold_ms,
+            duration_ms,
         },
     ))
 }
@@ -2497,12 +2566,12 @@ async fn execute_browse(
     provider_id: &str,
     request: BrowseRequest,
     token: &CancellationToken,
-) -> Result<(BrowseResult, bool), ProviderError> {
+) -> Result<(BrowseResult, bool, Option<ProviderErrorKind>), ProviderError> {
     match request {
         BrowseRequest::Account => provider
             .account(token)
             .await
-            .map(|account| (BrowseResult::Account(account), false)),
+            .map(|account| (BrowseResult::Account(account), false, None)),
         BrowseRequest::Artist(id) => fetch_cached(
             &cache,
             provider,
@@ -2517,7 +2586,7 @@ async fn execute_browse(
             },
         )
         .await
-        .map(|(artist, stale)| (BrowseResult::Artist(artist), stale)),
+        .map(|(artist, stale, refresh_error)| (BrowseResult::Artist(artist), stale, refresh_error)),
         BrowseRequest::Album(id) => fetch_cached(
             &cache,
             provider,
@@ -2532,7 +2601,7 @@ async fn execute_browse(
             },
         )
         .await
-        .map(|(album, stale)| (BrowseResult::Album(album), stale)),
+        .map(|(album, stale, refresh_error)| (BrowseResult::Album(album), stale, refresh_error)),
         BrowseRequest::Track(id) => fetch_cached(
             &cache,
             provider,
@@ -2543,7 +2612,7 @@ async fn execute_browse(
             |provider, token, id| async move { provider.track(&TrackId::new(id), &token).await },
         )
         .await
-        .map(|(track, stale)| (BrowseResult::Track(track), stale)),
+        .map(|(track, stale, refresh_error)| (BrowseResult::Track(track), stale, refresh_error)),
         BrowseRequest::Playlist(id) => {
             fetch_cached(
                 &cache,
@@ -2557,24 +2626,26 @@ async fn execute_browse(
                 },
             )
             .await
-            .map(|(playlist, stale)| (BrowseResult::Playlist(playlist), stale))
+            .map(|(playlist, stale, refresh_error)| {
+                (BrowseResult::Playlist(playlist), stale, refresh_error)
+            })
         }
         BrowseRequest::PlaylistTracks { id, cursor } => provider
             .playlist_tracks(&id, cursor, token)
             .await
-            .map(|page| (BrowseResult::PlaylistTracks(page), false)),
+            .map(|page| (BrowseResult::PlaylistTracks(page), false, None)),
         BrowseRequest::Search { query, cursor } => provider
             .search(&query, cursor, token)
             .await
-            .map(|page| (BrowseResult::Search { query, page }, false)),
+            .map(|page| (BrowseResult::Search { query, page }, false, None)),
         BrowseRequest::AccountPlaylists { cursor } => provider
             .account_playlists(cursor, token)
             .await
-            .map(|page| (BrowseResult::AccountPlaylists(page), false)),
+            .map(|page| (BrowseResult::AccountPlaylists(page), false, None)),
         BrowseRequest::Favourites { cursor } => provider
             .favourites(cursor, token)
             .await
-            .map(|page| (BrowseResult::Favourites(page), false)),
+            .map(|page| (BrowseResult::Favourites(page), false, None)),
     }
 }
 
@@ -2586,7 +2657,7 @@ async fn fetch_cached<T, F, Fut>(
     entity_id: &str,
     token: &CancellationToken,
     fetch_model: F,
-) -> Result<(T, bool), ProviderError>
+) -> Result<(T, bool, Option<ProviderErrorKind>), ProviderError>
 where
     T: serde::de::DeserializeOwned + serde::Serialize,
     F: FnOnce(Arc<dyn MusicProvider>, CancellationToken, String) -> Fut,
@@ -2603,7 +2674,7 @@ where
     let model: T = serde_json::from_str(&read.payload_json)
         .map_err(|error| ProviderError::invalid_content(io::Error::other(error)))?;
     let stale = read.freshness == CacheFreshness::Stale;
-    Ok((model, stale))
+    Ok((model, stale, read.refresh_error))
 }
 
 async fn execute_account_write(

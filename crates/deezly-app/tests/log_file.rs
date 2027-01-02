@@ -98,6 +98,40 @@ fn rotating_log_caps_two_files_and_keeps_newest_lines() {
 }
 
 #[test]
+fn startup_caps_oversized_existing_log_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let logs = directory.path().join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    let max = usize::try_from(LOG_FILE_MAX_BYTES).unwrap();
+    let mut current = vec![b'a'; max + 10];
+    current.extend_from_slice(b"CURRENT-TAIL");
+    let mut backup = vec![b'b'; max + 20];
+    backup.extend_from_slice(b"BACKUP-TAIL");
+    fs::write(logs.join(LOG_FILE_NAME), current).unwrap();
+    fs::write(logs.join(LOG_BACKUP_NAME), backup).unwrap();
+    let log = RotatingLog::new(&logs).unwrap();
+    log.flush().unwrap();
+    let active_path = logs.join(LOG_FILE_NAME);
+    let backup_path = logs.join(LOG_BACKUP_NAME);
+    let active_len = fs::metadata(&active_path).unwrap().len();
+    let backup_len = fs::metadata(&backup_path).unwrap().len();
+    assert!(
+        active_len <= LOG_FILE_MAX_BYTES,
+        "existing active file is capped at startup: {active_len}"
+    );
+    assert!(
+        backup_len <= LOG_FILE_MAX_BYTES,
+        "existing backup file is capped at startup: {backup_len}"
+    );
+    let active = fs::read(&active_path).unwrap();
+    let backup = fs::read(&backup_path).unwrap();
+    assert!(active.ends_with(b"CURRENT-TAIL"));
+    assert!(backup.ends_with(b"BACKUP-TAIL"));
+    assert_eq!(active.len(), max);
+    assert_eq!(backup.len(), max);
+}
+
+#[test]
 fn panic_hook_logs_only_message_and_location() {
     let capture = SharedCapture::default();
     let layer = tracing_subscriber::fmt::layer()

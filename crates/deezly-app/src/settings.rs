@@ -390,16 +390,17 @@ fn parse_window_position(value: &str) -> Result<WindowPosition, &'static str> {
     let x = parsed
         .get("x")
         .and_then(serde_json::Value::as_i64)
-        .and_then(|raw| i32::try_from(raw).ok())
         .ok_or("window x must be an integer")?;
     let y = parsed
         .get("y")
         .and_then(serde_json::Value::as_i64)
-        .and_then(|raw| i32::try_from(raw).ok())
         .ok_or("window y must be an integer")?;
-    if x.abs() > MAX_WINDOW_COORDINATE || y.abs() > MAX_WINDOW_COORDINATE {
+    let limit = u64::from(MAX_WINDOW_COORDINATE.unsigned_abs());
+    if x.unsigned_abs() > limit || y.unsigned_abs() > limit {
         return Err("window coordinates are outside the accepted range");
     }
+    let x = i32::try_from(x).map_err(|_| "window x must be an integer")?;
+    let y = i32::try_from(y).map_err(|_| "window y must be an integer")?;
     Ok(WindowPosition { x, y })
 }
 
@@ -505,6 +506,10 @@ mod tests {
         store.set_setting(KEY_VOLUME, "2.0").await.unwrap();
         store
             .set_setting(KEY_WINDOW_SIZE, "{\"width\":-4}")
+            .await
+            .unwrap();
+        store
+            .set_setting(KEY_WINDOW_POSITION, "{\"x\":-2147483648,\"y\":0}")
             .await
             .unwrap();
         let service = SettingsService::new(Arc::clone(&store));

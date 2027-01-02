@@ -522,7 +522,12 @@ async fn local_playback_pauses_seeks_and_flushes_snapshot() {
     let stream = output.next_handle().await;
     let samples = render_ready(&stream, 2048).await;
     assert!(samples.iter().any(|sample| sample.abs() > 0.01));
-    assert_eq!(handle.view_model().playback_state, PlaybackState::Playing);
+    let view = handle.view_model();
+    assert_eq!(view.playback_state, PlaybackState::Playing);
+    assert!(
+        view.duration_ms.is_some_and(|duration| duration > 0),
+        "pipeline duration is exposed in the view model"
+    );
     let before_seek = queue_store.saves();
     handle.send(Command::Seek(250)).await.unwrap();
     wait_event(&mut events, |event| {
@@ -1261,9 +1266,140 @@ async fn measurement_emits_json_lines_only_when_enabled() {
     wait_event(&mut events, |event| *event == Event::Shutdown).await;
 }
 
+#[tokio::test]
+async fn sign_out_cancels_pending_sign_in_without_storing_credential() {
+    let setup = local_setup().await;
+    let provider = Arc::new(SlowResolveProvider::with_auth_gate());
+    let registry = setup.registry.with_entry(ProviderEntry::new(
+        Arc::clone(&provider) as Arc<dyn MusicProvider>
+    ));
+    let output = Arc::new(TestOutputFactory::new());
+    let notifier = Arc::new(CountNotifier::default());
+    let (handle, mut events) = AppCore::spawn(simple_config(
+        registry,
+        &setup.store,
+        Arc::clone(&setup.credentials) as Arc<dyn CredentialStore>,
+        output,
+        Measurement::disabled(),
+        notifier,
+    ))
+    .unwrap();
+    wait_ready(&mut events).await;
+    handle
+        .send(Command::SignIn {
+            provider_id: "slow".to_owned(),
+            credential: SecretBytes::new(b"late-arl".to_vec()),
+        })
+        .await
+        .unwrap();
+    wait_until(|| provider.auth_started()).await;
+    handle.send(Command::SignOut).await.unwrap();
+    wait_event(
+        &mut events,
+        |event| matches!(event, Event::SignedOut { provider_id } if provider_id == "deezer"),
+    )
+    .await;
+    provider.release_auth();
+    sleep(Duration::from_millis(100)).await;
+    let key = CredentialKey::new(ProviderId::new("slow"), CredentialKind::SessionCookie);
+    assert!(
+        setup.credentials.load(&key).unwrap().is_none(),
+        "a sign-in finishing after sign-out must not leave a stored credential"
+    );
+    let view = handle.view_model();
+    assert!(view.signed_in_provider.is_none());
+    assert!(view.account.is_none());
+    let mut leftover = Vec::new();
+    while let Some(event) = events.try_recv() {
+        leftover.push(event);
+    }
+    assert!(
+        !leftover
+            .iter()
+            .any(|event| matches!(event, Event::SignedIn { .. })),
+        "no late SignedIn event after sign-out: {leftover:?}"
+    );
+    handle.send(Command::Quit).await.unwrap();
+    wait_event(&mut events, |event| *event == Event::Shutdown).await;
+}
+
+#[tokio::test]
+async fn stale_cache_refresh_auth_expired_triggers_sign_in_prompt() {
+    let setup = local_setup().await;
+    let provider = Arc::new(FlakyProvider::new(false, false));
+    let cancel = CancellationToken::new();
+    let track = provider
+        .track(&TrackId::new("track-1"), &cancel)
+        .await
+        .unwrap();
+    let payload = serde_json::to_string(&track).unwrap();
+    let now = deezly_app::clock::SystemClock.now_unix_seconds();
+    setup
+        .store
+        .put_metadata(&CacheEntry {
+            provider_id: "flaky".to_owned(),
+            kind: CacheEntityKind::Track,
+            entity_id: "track-1".to_owned(),
+            payload_json: payload,
+            fetched_at: now - 25 * 60 * 60,
+        })
+        .await
+        .unwrap();
+    provider.set_fail_track(true);
+    let registry = setup.registry.with_entry(ProviderEntry::new(
+        Arc::clone(&provider) as Arc<dyn MusicProvider>
+    ));
+    let output = Arc::new(TestOutputFactory::new());
+    let notifier = Arc::new(CountNotifier::default());
+    let (handle, mut events) = AppCore::spawn(simple_config(
+        registry,
+        &setup.store,
+        Arc::clone(&setup.credentials) as Arc<dyn CredentialStore>,
+        output,
+        Measurement::disabled(),
+        notifier,
+    ))
+    .unwrap();
+    wait_ready(&mut events).await;
+    handle
+        .send(Command::Browse {
+            provider_id: "flaky".to_owned(),
+            request: BrowseRequest::Track(TrackId::new("track-1")),
+        })
+        .await
+        .unwrap();
+    let auth_event = wait_event(&mut events, |event| {
+        matches!(event, Event::AuthRequired { .. })
+    })
+    .await;
+    assert!(
+        matches!(
+            auth_event,
+            Event::AuthRequired {
+                prompt: true,
+                credential_deleted: true
+            }
+        ),
+        "stale refresh auth expiry prompts once: {auth_event:?}"
+    );
+    let browse_event = wait_event(&mut events, |event| {
+        matches!(event, Event::BrowseLoaded { .. })
+    })
+    .await;
+    assert!(
+        matches!(browse_event, Event::BrowseLoaded { stale: true, .. }),
+        "stale payload is still served: {browse_event:?}"
+    );
+    handle.send(Command::Quit).await.unwrap();
+    wait_event(&mut events, |event| *event == Event::Shutdown).await;
+}
+
 struct SlowResolveProvider {
     inner: FakeProvider,
     resolve_calls: Arc<AtomicUsize>,
+    fail_track: AtomicBool,
+    auth_gate: Option<Arc<tokio::sync::Notify>>,
+    auth_started: Arc<AtomicBool>,
 }
 
 impl SlowResolveProvider {
@@ -1271,11 +1407,34 @@ impl SlowResolveProvider {
         Self {
             inner: FakeProvider::new(),
             resolve_calls: Arc::new(AtomicUsize::new(0)),
+            fail_track: AtomicBool::new(false),
+            auth_gate: None,
+            auth_started: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    fn with_auth_gate() -> Self {
+        Self {
+            inner: FakeProvider::new(),
+            resolve_calls: Arc::new(AtomicUsize::new(0)),
+            fail_track: AtomicBool::new(false),
+            auth_gate: Some(Arc::new(tokio::sync::Notify::new())),
+            auth_started: Arc::new(AtomicBool::new(false)),
         }
     }
 
     fn calls(&self) -> usize {
         self.resolve_calls.load(Ordering::SeqCst)
+    }
+
+    fn auth_started(&self) -> bool {
+        self.auth_started.load(Ordering::SeqCst)
+    }
+
+    fn release_auth(&self) {
+        if let Some(gate) = &self.auth_gate {
+            gate.notify_one();
+        }
     }
 }
 
@@ -1298,7 +1457,15 @@ impl MusicProvider for SlowResolveProvider {
         _credential: &str,
         _cancel: &CancellationToken,
     ) -> Result<Account, ProviderError> {
-        Err(ProviderError::unsupported())
+        let Some(gate) = &self.auth_gate else {
+            return Err(ProviderError::unsupported());
+        };
+        self.auth_started.store(true, Ordering::SeqCst);
+        gate.notified().await;
+        Ok(Account {
+            id: "late-1".to_owned(),
+            display_name: "Late Sign-In".to_owned(),
+        })
     }
 
     async fn account(&self, _cancel: &CancellationToken) -> Result<Account, ProviderError> {
@@ -1332,10 +1499,15 @@ impl MusicProvider for SlowResolveProvider {
 
     async fn track(
         &self,
-        _id: &TrackId,
-        _cancel: &CancellationToken,
+        id: &TrackId,
+        cancel: &CancellationToken,
     ) -> Result<Track, ProviderError> {
-        Err(ProviderError::unsupported())
+        if self.fail_track.load(Ordering::SeqCst) {
+            return Err(ProviderError::auth_expired(std::io::Error::other(
+                "synthetic expired session on metadata refresh",
+            )));
+        }
+        self.inner.track(id, cancel).await
     }
 
     async fn playlist(
@@ -1431,6 +1603,7 @@ struct FlakyProvider {
     inner: FakeProvider,
     fail_stream: AtomicBool,
     fail_resolve: AtomicBool,
+    fail_track: AtomicBool,
     resolve_calls: AtomicUsize,
 }
 
@@ -1440,8 +1613,13 @@ impl FlakyProvider {
             inner: FakeProvider::new(),
             fail_stream: AtomicBool::new(fail_stream),
             fail_resolve: AtomicBool::new(fail_resolve),
+            fail_track: AtomicBool::new(false),
             resolve_calls: AtomicUsize::new(0),
         }
+    }
+
+    fn set_fail_track(&self, value: bool) {
+        self.fail_track.store(value, Ordering::SeqCst);
     }
 
     fn set_fail_stream(&self, value: bool) {
@@ -1546,10 +1724,15 @@ impl MusicProvider for FlakyProvider {
 
     async fn track(
         &self,
-        _id: &TrackId,
-        _cancel: &CancellationToken,
+        id: &TrackId,
+        cancel: &CancellationToken,
     ) -> Result<Track, ProviderError> {
-        Err(ProviderError::unsupported())
+        if self.fail_track.load(Ordering::SeqCst) {
+            return Err(ProviderError::auth_expired(std::io::Error::other(
+                "synthetic expired session on metadata refresh",
+            )));
+        }
+        self.inner.track(id, cancel).await
     }
 
     async fn playlist(

@@ -11,7 +11,7 @@ use std::any::Any;
 use std::error::Error;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::panic::PanicHookInfo;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, SyncSender, TrySendError};
@@ -87,8 +87,10 @@ impl fmt::Debug for RotatingLog {
 impl RotatingLog {
     /// Creates the logs directory and starts the bounded writer thread.
     ///
-    /// The active file is opened in append mode; the worker rotates it to
-    /// `deezly.log.1` when it would exceed [`LOG_FILE_MAX_BYTES`].
+    /// Existing files larger than [`LOG_FILE_MAX_BYTES`] are capped to their
+    /// newest bytes at startup, so the two-file bound also holds for files left
+    /// by an earlier run. The active file is opened in append mode; the worker
+    /// rotates it to `deezly.log.1` when it would exceed the limit.
     pub fn new(directory: impl AsRef<Path>) -> io::Result<Self> {
         let directory = directory.as_ref().to_path_buf();
         fs::create_dir_all(&directory)?;
@@ -98,6 +100,8 @@ impl RotatingLog {
             let _ = fs::set_permissions(&directory, fs::Permissions::from_mode(0o700));
         }
         let current_path = directory.join(LOG_FILE_NAME);
+        cap_existing_file(&current_path, LOG_FILE_MAX_BYTES)?;
+        cap_existing_file(&directory.join(LOG_BACKUP_NAME), LOG_FILE_MAX_BYTES)?;
         let file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -253,6 +257,24 @@ fn write_bounded(
             return;
         }
     }
+}
+
+fn cap_existing_file(path: &Path, max_bytes: u64) -> io::Result<()> {
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let length = file.metadata()?.len();
+    if length <= max_bytes {
+        return Ok(());
+    }
+    let keep = usize::try_from(max_bytes).unwrap_or(usize::MAX);
+    file.seek(SeekFrom::Start(length.saturating_sub(max_bytes)))?;
+    let mut tail = Vec::with_capacity(keep);
+    file.read_to_end(&mut tail)?;
+    drop(file);
+    fs::write(path, tail)
 }
 
 fn rotate(file: &mut File, current_path: &Path, backup_path: &Path, size: &mut u64) -> bool {
