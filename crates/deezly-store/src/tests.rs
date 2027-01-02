@@ -7,10 +7,11 @@ use deezly_domain::model::RepeatMode;
 use deezly_domain::playlist::PlaylistRuleError;
 use deezly_domain::snapshot::{QUEUE_SNAPSHOT_VERSION, QueueItem, QueueSnapshot, SnapshotError};
 use deezly_domain::store::{
-    IndexedTrack, LibraryFolder, LibraryIndex, LocalFavouritesStore, LocalPlaylistStore,
-    QueueSnapshotStore, StoreError,
+    CacheEntityKind, CacheEntry, CacheFreshness, CachePolicy, IndexedTrack, LibraryFolder,
+    LibraryIndex, LocalFavouritesStore, LocalPlaylistStore, MetadataCache, QueueSnapshotStore,
+    SettingsStore, StoreError,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, ErrorCode, params};
 
 use crate::store::SqliteStore;
 use crate::{APP_DIR_NAME, DATABASE_FILE_NAME, SCHEMA_VERSION};
@@ -109,6 +110,7 @@ async fn file_store_applies_pragmas_schema_and_mode() {
     assert_eq!(pragma_value(&store, "foreign_keys").await, "1");
     assert_eq!(pragma_value(&store, "synchronous").await, "1");
     assert_eq!(pragma_value(&store, "busy_timeout").await, "5000");
+    assert_eq!(pragma_value(&store, "auto_vacuum").await, "2");
     assert_eq!(
         scalar_i64(&store, "PRAGMA user_version").await,
         i64::from(SCHEMA_VERSION)
@@ -121,7 +123,9 @@ async fn file_store_applies_pragmas_schema_and_mode() {
             "local_favourites",
             "local_playlist_tracks",
             "local_playlists",
+            "metadata_cache",
             "queue_snapshot",
+            "settings",
         ]
     );
 }
@@ -133,6 +137,7 @@ async fn memory_store_applies_pragmas_and_schema() {
     assert_eq!(pragma_value(&store, "foreign_keys").await, "1");
     assert_eq!(pragma_value(&store, "synchronous").await, "1");
     assert_eq!(pragma_value(&store, "busy_timeout").await, "5000");
+    assert_eq!(pragma_value(&store, "auto_vacuum").await, "2");
     assert_eq!(
         scalar_i64(&store, "PRAGMA user_version").await,
         i64::from(SCHEMA_VERSION)
@@ -145,7 +150,9 @@ async fn memory_store_applies_pragmas_and_schema() {
             "local_favourites",
             "local_playlist_tracks",
             "local_playlists",
+            "metadata_cache",
             "queue_snapshot",
+            "settings",
         ]
     );
 }
@@ -483,7 +490,7 @@ async fn newer_schema_is_refused_without_touching_the_file() {
     {
         let connection = Connection::open(&path).unwrap();
         connection
-            .execute_batch("CREATE TABLE marker (value TEXT); PRAGMA user_version = 3;")
+            .execute_batch("CREATE TABLE marker (value TEXT); PRAGMA user_version = 4;")
             .unwrap();
     }
     let bytes_before = fs::read(&path).unwrap();
@@ -492,8 +499,8 @@ async fn newer_schema_is_refused_without_touching_the_file() {
     assert!(matches!(
         error,
         StoreError::NewerSchema {
-            found: 3,
-            supported: 2
+            found: 4,
+            supported: 3
         }
     ));
     assert_eq!(fs::read(&path).unwrap(), bytes_before);
@@ -563,7 +570,7 @@ fn sample_indexed(id: &str, folder_id: &str, relative_path: &str) -> IndexedTrac
 }
 
 #[tokio::test]
-async fn v1_database_migrates_to_v2_preserving_data() {
+async fn v1_database_migrates_to_v3_preserving_data() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join(DATABASE_FILE_NAME);
     let snapshot = sample_snapshot();
@@ -613,7 +620,9 @@ async fn v1_database_migrates_to_v2_preserving_data() {
             "local_favourites",
             "local_playlist_tracks",
             "local_playlists",
+            "metadata_cache",
             "queue_snapshot",
+            "settings",
         ]
     );
     let playlists = store.list_playlists().await.unwrap();
@@ -826,6 +835,1085 @@ async fn library_write_failure_rolls_back_and_connection_stays_usable() {
     assert_eq!(
         store.list_local_favourites().await.unwrap(),
         [TrackId::new("t1")]
+    );
+}
+
+const DAY_SECONDS: i64 = 24 * 60 * 60;
+const BASE_TIME: i64 = 1_700_000_000;
+
+fn cache_payload(len: usize) -> String {
+    assert!(len >= 8, "payload length must fit the JSON wrapper");
+    let mut payload = String::with_capacity(len);
+    payload.push_str("{\"p\":\"");
+    for _ in 0..len - 8 {
+        payload.push('a');
+    }
+    payload.push_str("\"}");
+    assert_eq!(payload.len(), len);
+    payload
+}
+
+fn cache_entry(
+    provider: &str,
+    kind: CacheEntityKind,
+    entity_id: &str,
+    fetched_at: i64,
+    payload_len: usize,
+) -> CacheEntry {
+    CacheEntry {
+        provider_id: provider.to_owned(),
+        kind,
+        entity_id: entity_id.to_owned(),
+        payload_json: cache_payload(payload_len),
+        fetched_at,
+    }
+}
+
+fn assert_disk_full(error: &StoreError) {
+    let sqlite = match error {
+        StoreError::Backend(source) => source.downcast_ref::<rusqlite::Error>(),
+        _ => None,
+    }
+    .expect("store error wraps a rusqlite error");
+    assert!(
+        matches!(
+            sqlite,
+            rusqlite::Error::SqliteFailure(details, _) if details.code == ErrorCode::DiskFull
+        ),
+        "expected SQLITE_FULL, got {sqlite:?}"
+    );
+}
+
+async fn populate_user_data(store: &SqliteStore) -> (PlaylistId, LibraryFolder, IndexedTrack) {
+    let playlist = store.create_playlist("Kept playlist").await.unwrap();
+    store
+        .add_track(&playlist.id, &TrackId::new("track-1"))
+        .await
+        .unwrap();
+    store.save_queue_snapshot(&sample_snapshot()).await.unwrap();
+    let folder = sample_folder("f-legacy", "/Music/Legacy", 10);
+    store.upsert_folder(&folder).await.unwrap();
+    let track = sample_indexed("t1", "f-legacy", "track.flac");
+    store
+        .replace_folder_tracks(&folder.id, std::slice::from_ref(&track))
+        .await
+        .unwrap();
+    store
+        .set_local_favourite(&TrackId::new("t1"), true)
+        .await
+        .unwrap();
+    store.set_setting("theme", "dark").await.unwrap();
+    (playlist.id, folder, track)
+}
+
+#[tokio::test]
+async fn settings_round_trip_overwrite_and_remove() {
+    let store = opened_memory();
+    assert_eq!(store.get_setting("theme").await.unwrap(), None);
+    assert!(!store.remove_setting("theme").await.unwrap());
+
+    store.set_setting("theme", "dark").await.unwrap();
+    assert_eq!(
+        store.get_setting("theme").await.unwrap(),
+        Some("dark".to_owned())
+    );
+    store.set_setting("theme", "light").await.unwrap();
+    assert_eq!(
+        store.get_setting("theme").await.unwrap(),
+        Some("light".to_owned())
+    );
+    assert!(store.remove_setting("theme").await.unwrap());
+    assert!(!store.remove_setting("theme").await.unwrap());
+    assert_eq!(store.get_setting("theme").await.unwrap(), None);
+
+    assert!(matches!(
+        store.set_setting("", "value").await,
+        Err(StoreError::InvalidData(_))
+    ));
+    assert!(matches!(
+        store.set_setting("   ", "value").await,
+        Err(StoreError::InvalidData(_))
+    ));
+    assert!(matches!(
+        store.get_setting("").await,
+        Err(StoreError::InvalidData(_))
+    ));
+    assert!(matches!(
+        store.remove_setting(" ").await,
+        Err(StoreError::InvalidData(_))
+    ));
+}
+
+#[tokio::test]
+async fn cache_put_get_touch_delete_round_trip() {
+    let store = opened_memory();
+    let payload = "{\"title\":\"Track\"}".to_owned();
+    let payload_size = u64::try_from(payload.len()).unwrap();
+    let entry = CacheEntry {
+        provider_id: "deezer".to_owned(),
+        kind: CacheEntityKind::Track,
+        entity_id: "t1".to_owned(),
+        payload_json: payload.clone(),
+        fetched_at: BASE_TIME,
+    };
+    assert!(store.put_metadata(&entry).await.unwrap());
+
+    let touched = store
+        .get_metadata("deezer", CacheEntityKind::Track, "t1", BASE_TIME + 10)
+        .await
+        .unwrap()
+        .expect("entry is present");
+    assert_eq!(touched.provider_id, "deezer");
+    assert_eq!(touched.kind, CacheEntityKind::Track);
+    assert_eq!(touched.entity_id, "t1");
+    assert_eq!(touched.payload_json, payload);
+    assert_eq!(touched.size_bytes, payload_size);
+    assert_eq!(touched.fetched_at, BASE_TIME);
+    assert_eq!(touched.last_used_at, BASE_TIME + 10);
+    assert_eq!(
+        touched.freshness(&CachePolicy::standard(), BASE_TIME + 10),
+        CacheFreshness::Fresh
+    );
+    assert_eq!(
+        store.cache_stats().await.unwrap(),
+        deezly_domain::store::CacheStats {
+            entries: 1,
+            total_bytes: payload_size,
+        }
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Artist, "t1", BASE_TIME + 10)
+            .await
+            .unwrap()
+            .is_none(),
+        "entity kind is part of the cache key"
+    );
+    assert!(
+        store
+            .get_metadata("fake", CacheEntityKind::Track, "t1", BASE_TIME + 10)
+            .await
+            .unwrap()
+            .is_none(),
+        "provider is part of the cache key"
+    );
+
+    let replacement = CacheEntry {
+        provider_id: "deezer".to_owned(),
+        kind: CacheEntityKind::Track,
+        entity_id: "t1".to_owned(),
+        payload_json: "{\"title\":\"Replaced\"}".to_owned(),
+        fetched_at: BASE_TIME + 20,
+    };
+    assert!(store.put_metadata(&replacement).await.unwrap());
+    let replaced = store
+        .get_metadata("deezer", CacheEntityKind::Track, "t1", BASE_TIME + 20)
+        .await
+        .unwrap()
+        .expect("replaced entry");
+    assert_eq!(replaced.payload_json, replacement.payload_json);
+    assert_eq!(replaced.fetched_at, BASE_TIME + 20);
+    assert_eq!(replaced.last_used_at, BASE_TIME + 20);
+
+    assert!(
+        store
+            .delete_metadata("deezer", CacheEntityKind::Track, "t1")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .delete_metadata("deezer", CacheEntityKind::Track, "t1")
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Track, "t1", BASE_TIME + 30)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        store.cache_stats().await.unwrap(),
+        deezly_domain::store::CacheStats::default()
+    );
+}
+
+#[tokio::test]
+async fn cache_ttl_stale_window_and_deletion_after_seven_days() {
+    let store = opened_memory();
+    let entry = cache_entry("deezer", CacheEntityKind::Album, "a1", BASE_TIME, 32);
+    assert!(store.put_metadata(&entry).await.unwrap());
+
+    let fresh = store
+        .get_metadata(
+            "deezer",
+            CacheEntityKind::Album,
+            "a1",
+            BASE_TIME + DAY_SECONDS - 1,
+        )
+        .await
+        .unwrap()
+        .expect("fresh entry");
+    assert_eq!(
+        fresh.freshness(&CachePolicy::standard(), BASE_TIME + DAY_SECONDS - 1),
+        CacheFreshness::Fresh
+    );
+
+    let at_ttl = store
+        .get_metadata(
+            "deezer",
+            CacheEntityKind::Album,
+            "a1",
+            BASE_TIME + DAY_SECONDS,
+        )
+        .await
+        .unwrap()
+        .expect("entry at TTL boundary is returned as stale");
+    assert_eq!(
+        at_ttl.freshness(&CachePolicy::standard(), BASE_TIME + DAY_SECONDS),
+        CacheFreshness::Stale
+    );
+    assert_eq!(at_ttl.last_used_at, BASE_TIME + DAY_SECONDS);
+
+    let stale = store
+        .get_metadata(
+            "deezer",
+            CacheEntityKind::Album,
+            "a1",
+            BASE_TIME + 7 * DAY_SECONDS,
+        )
+        .await
+        .unwrap()
+        .expect("entry at stale window boundary is still stale");
+    assert_eq!(
+        stale.freshness(&CachePolicy::standard(), BASE_TIME + 7 * DAY_SECONDS),
+        CacheFreshness::Stale
+    );
+
+    let expired = store
+        .get_metadata(
+            "deezer",
+            CacheEntityKind::Album,
+            "a1",
+            BASE_TIME + 7 * DAY_SECONDS + 1,
+        )
+        .await
+        .unwrap();
+    assert!(
+        expired.is_none(),
+        "entry past seven days is deleted on read"
+    );
+    assert_eq!(
+        store.cache_stats().await.unwrap(),
+        deezly_domain::store::CacheStats::default()
+    );
+    assert_eq!(
+        scalar_i64(&store, "SELECT COUNT(*) FROM metadata_cache").await,
+        0
+    );
+}
+
+#[tokio::test]
+async fn cache_cleanup_deletes_only_expired_entries_and_reports_bytes() {
+    let store = opened_memory();
+    let expired = cache_entry(
+        "deezer",
+        CacheEntityKind::Artist,
+        "old",
+        BASE_TIME - 7 * DAY_SECONDS - 1,
+        40,
+    );
+    let boundary = cache_entry(
+        "deezer",
+        CacheEntityKind::Artist,
+        "boundary",
+        BASE_TIME - 7 * DAY_SECONDS,
+        48,
+    );
+    let fresh = cache_entry("fake", CacheEntityKind::Track, "fresh", BASE_TIME - 10, 24);
+    assert!(store.put_metadata(&expired).await.unwrap());
+    assert!(store.put_metadata(&boundary).await.unwrap());
+    assert!(store.put_metadata(&fresh).await.unwrap());
+
+    let first = store.cleanup_expired(BASE_TIME).await.unwrap();
+    assert_eq!(first.removed_entries, 1);
+    assert_eq!(first.reclaimed_bytes, 40);
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Artist, "old", BASE_TIME)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Artist, "boundary", BASE_TIME)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        store
+            .get_metadata("fake", CacheEntityKind::Track, "fresh", BASE_TIME)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    let second = store.cleanup_expired(BASE_TIME + 1).await.unwrap();
+    assert_eq!(second.removed_entries, 1);
+    assert_eq!(second.reclaimed_bytes, 48);
+    assert_eq!(store.cache_stats().await.unwrap().entries, 1);
+    let idle = store.cleanup_expired(BASE_TIME + 1).await.unwrap();
+    assert_eq!(idle.removed_entries, 0);
+    assert_eq!(idle.reclaimed_bytes, 0);
+}
+
+#[tokio::test]
+async fn cache_entry_size_limit_refuses_payloads_above_64_kib() {
+    let store = opened_memory();
+    let limit = CachePolicy::standard().max_entry_bytes;
+    assert_eq!(limit, 64 * 1024);
+
+    let oversized = cache_entry(
+        "deezer",
+        CacheEntityKind::Track,
+        "big",
+        BASE_TIME,
+        limit + 1,
+    );
+    assert!(!store.put_metadata(&oversized).await.unwrap());
+    assert_eq!(
+        store.cache_stats().await.unwrap(),
+        deezly_domain::store::CacheStats::default()
+    );
+
+    let at_limit = cache_entry("deezer", CacheEntityKind::Track, "fit", BASE_TIME, limit);
+    assert!(store.put_metadata(&at_limit).await.unwrap());
+    let stats = store.cache_stats().await.unwrap();
+    assert_eq!(stats.entries, 1);
+    assert_eq!(stats.total_bytes, u64::try_from(limit).unwrap());
+    let stored = store
+        .get_metadata("deezer", CacheEntityKind::Track, "fit", BASE_TIME)
+        .await
+        .unwrap()
+        .expect("entry at limit is stored");
+    assert_eq!(stored.size_bytes, u64::try_from(limit).unwrap());
+}
+
+#[tokio::test]
+async fn cache_payload_validation_rejects_invalid_payloads_and_keys() {
+    let store = opened_memory();
+    for payload in ["{bad", "[1,2]", "\"text\""] {
+        let entry = CacheEntry {
+            provider_id: "deezer".to_owned(),
+            kind: CacheEntityKind::Track,
+            entity_id: "bad".to_owned(),
+            payload_json: payload.to_owned(),
+            fetched_at: BASE_TIME,
+        };
+        assert!(matches!(
+            store.put_metadata(&entry).await,
+            Err(StoreError::InvalidData(_))
+        ));
+    }
+    let empty_provider = CacheEntry {
+        provider_id: " ".to_owned(),
+        kind: CacheEntityKind::Track,
+        entity_id: "x".to_owned(),
+        payload_json: "{}".to_owned(),
+        fetched_at: BASE_TIME,
+    };
+    assert!(matches!(
+        store.put_metadata(&empty_provider).await,
+        Err(StoreError::InvalidData(_))
+    ));
+    let empty_entity = CacheEntry {
+        provider_id: "deezer".to_owned(),
+        kind: CacheEntityKind::Track,
+        entity_id: String::new(),
+        payload_json: "{}".to_owned(),
+        fetched_at: BASE_TIME,
+    };
+    assert!(matches!(
+        store.put_metadata(&empty_entity).await,
+        Err(StoreError::InvalidData(_))
+    ));
+    assert!(matches!(
+        store
+            .get_metadata("", CacheEntityKind::Track, "x", BASE_TIME)
+            .await,
+        Err(StoreError::InvalidData(_))
+    ));
+    assert_eq!(store.cache_stats().await.unwrap().entries, 0);
+}
+
+#[tokio::test]
+async fn cache_corrupt_entry_deletion_and_entity_kind_constraint() {
+    let store = opened_memory();
+    let oversized = cache_payload(CachePolicy::standard().max_entry_bytes + 1);
+    store
+        .with_connection(move |connection| {
+            connection
+                .execute(
+                    "INSERT INTO metadata_cache \
+                     (provider_id, entity_kind, entity_id, payload_json, size_bytes, \
+                      fetched_at, last_used_at) \
+                     VALUES ('deezer', 'artist', 'bad-json', '{bad', 4, ?1, ?1)",
+                    [BASE_TIME],
+                )
+                .map_err(StoreError::backend)?;
+            connection
+                .execute(
+                    "INSERT INTO metadata_cache \
+                     (provider_id, entity_kind, entity_id, payload_json, size_bytes, \
+                      fetched_at, last_used_at) \
+                     VALUES ('deezer', 'artist', 'wrong-size', '{\"a\":1}', 99, ?1, ?1)",
+                    [BASE_TIME],
+                )
+                .map_err(StoreError::backend)?;
+            connection
+                .execute(
+                    "INSERT INTO metadata_cache \
+                     (provider_id, entity_kind, entity_id, payload_json, size_bytes, \
+                      fetched_at, last_used_at) \
+                     VALUES ('deezer', 'artist', 'oversized', ?1, ?2, ?3, ?3)",
+                    params![
+                        oversized,
+                        i64::try_from(CachePolicy::standard().max_entry_bytes + 1).unwrap(),
+                        BASE_TIME
+                    ],
+                )
+                .map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(store.cache_stats().await.unwrap().entries, 3);
+
+    for entity_id in ["bad-json", "wrong-size", "oversized"] {
+        assert!(
+            store
+                .get_metadata("deezer", CacheEntityKind::Artist, entity_id, BASE_TIME)
+                .await
+                .unwrap()
+                .is_none(),
+            "{entity_id} is deleted as corrupt"
+        );
+        assert!(
+            !store
+                .delete_metadata("deezer", CacheEntityKind::Artist, entity_id)
+                .await
+                .unwrap()
+        );
+    }
+    assert_eq!(store.cache_stats().await.unwrap().entries, 0);
+
+    let rejected = store
+        .with_connection(|connection| {
+            connection
+                .execute(
+                    "INSERT INTO metadata_cache \
+                     (provider_id, entity_kind, entity_id, payload_json, size_bytes, \
+                      fetched_at, last_used_at) \
+                     VALUES ('deezer', 'search_page', 'x', '{}', 2, 1, 1)",
+                    [],
+                )
+                .map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await;
+    assert!(
+        matches!(rejected, Err(StoreError::Backend(_))),
+        "only public catalogue entity kinds are accepted"
+    );
+}
+
+#[tokio::test]
+async fn cache_lru_eviction_keeps_usage_at_or_below_16_mib() {
+    let store = opened_memory();
+    let policy = CachePolicy::standard();
+    let entry_size = policy.max_entry_bytes;
+    let cap = policy.max_total_bytes;
+    let count = cap / entry_size;
+    assert_eq!(count, 256);
+    assert_eq!(cap, 16 * 1024 * 1024);
+
+    for index in 0..count {
+        let entity_id = format!("t{index}");
+        let fetched_at = BASE_TIME + i64::try_from(index).unwrap();
+        let entry = cache_entry(
+            "deezer",
+            CacheEntityKind::Track,
+            &entity_id,
+            fetched_at,
+            entry_size,
+        );
+        assert!(store.put_metadata(&entry).await.unwrap(), "{entity_id}");
+    }
+    let full = store.cache_stats().await.unwrap();
+    assert_eq!(full.entries, u64::try_from(count).unwrap());
+    assert_eq!(full.total_bytes, u64::try_from(cap).unwrap());
+
+    let touched = store
+        .get_metadata("deezer", CacheEntityKind::Track, "t0", BASE_TIME + 10_000)
+        .await
+        .unwrap()
+        .expect("oldest entry is touched");
+    assert_eq!(touched.last_used_at, BASE_TIME + 10_000);
+
+    let newest_at = BASE_TIME + i64::try_from(count).unwrap() + 1;
+    let newest = cache_entry(
+        "deezer",
+        CacheEntityKind::Track,
+        "t256",
+        newest_at,
+        entry_size,
+    );
+    assert!(store.put_metadata(&newest).await.unwrap());
+
+    let bounded = store.cache_stats().await.unwrap();
+    assert_eq!(bounded.entries, u64::try_from(count).unwrap());
+    assert_eq!(bounded.total_bytes, u64::try_from(cap).unwrap());
+    assert!(bounded.total_bytes <= u64::try_from(cap).unwrap());
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Track, "t0", BASE_TIME + 20_000)
+            .await
+            .unwrap()
+            .is_some(),
+        "touched entry survives LRU eviction"
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Track, "t1", BASE_TIME + 20_000)
+            .await
+            .unwrap()
+            .is_none(),
+        "least recently used untouched entry is evicted"
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Track, "t256", BASE_TIME + 20_000)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn cache_provider_purge_leaves_other_providers_and_user_data() {
+    let store = opened_memory();
+    let (playlist_id, folder, track) = populate_user_data(&store).await;
+    assert!(
+        store
+            .put_metadata(&cache_entry(
+                "deezer",
+                CacheEntityKind::Track,
+                "d1",
+                BASE_TIME,
+                32
+            ))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .put_metadata(&cache_entry(
+                "deezer",
+                CacheEntityKind::Artist,
+                "d2",
+                BASE_TIME,
+                16
+            ))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .put_metadata(&cache_entry(
+                "fake",
+                CacheEntityKind::Track,
+                "f1",
+                BASE_TIME,
+                24
+            ))
+            .await
+            .unwrap()
+    );
+
+    let purged = store.purge_provider_cache("deezer").await.unwrap();
+    assert_eq!(purged.removed_entries, 2);
+    assert_eq!(purged.reclaimed_bytes, 48);
+    assert!(matches!(
+        store.purge_provider_cache(" ").await,
+        Err(StoreError::InvalidData(_))
+    ));
+    let unknown = store.purge_provider_cache("unknown").await.unwrap();
+    assert_eq!(unknown.removed_entries, 0);
+    assert_eq!(unknown.reclaimed_bytes, 0);
+
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Track, "d1", BASE_TIME)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Artist, "d2", BASE_TIME)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let kept = store
+        .get_metadata("fake", CacheEntityKind::Track, "f1", BASE_TIME)
+        .await
+        .unwrap()
+        .expect("other provider entry survives");
+    assert_eq!(kept.payload_json, cache_payload(24));
+    let stats = store.cache_stats().await.unwrap();
+    assert_eq!(stats.entries, 1);
+    assert_eq!(stats.total_bytes, 24);
+
+    assert_eq!(store.list_playlists().await.unwrap().len(), 1);
+    assert_eq!(store.list_playlists().await.unwrap()[0].id, playlist_id);
+    assert_eq!(
+        store.playlist_track_ids(&playlist_id).await.unwrap(),
+        [TrackId::new("track-1")]
+    );
+    assert_eq!(
+        store.load_queue_snapshot().await.unwrap(),
+        Some(sample_snapshot())
+    );
+    assert_eq!(store.list_folders().await.unwrap(), vec![folder]);
+    assert_eq!(store.list_tracks().await.unwrap(), vec![track]);
+    assert_eq!(
+        store.list_local_favourites().await.unwrap(),
+        [TrackId::new("t1")]
+    );
+    assert_eq!(
+        store.get_setting("theme").await.unwrap(),
+        Some("dark".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn purge_all_reports_reclaimed_bytes_and_keeps_user_data() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(DATABASE_FILE_NAME);
+    let opened = SqliteStore::open(&path).unwrap();
+    let store = opened.store;
+    let (playlist_id, folder, track) = populate_user_data(&store).await;
+    assert!(
+        store
+            .put_metadata(&cache_entry(
+                "deezer",
+                CacheEntityKind::Album,
+                "a1",
+                BASE_TIME,
+                40
+            ))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .put_metadata(&cache_entry(
+                "fake",
+                CacheEntityKind::Track,
+                "t1",
+                BASE_TIME,
+                60
+            ))
+            .await
+            .unwrap()
+    );
+
+    let purged = store.purge_all_cache().await.unwrap();
+    assert_eq!(purged.removed_entries, 2);
+    assert_eq!(purged.reclaimed_bytes, 100);
+    assert_eq!(
+        store.cache_stats().await.unwrap(),
+        deezly_domain::store::CacheStats::default()
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Album, "a1", BASE_TIME)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .get_metadata("fake", CacheEntityKind::Track, "t1", BASE_TIME)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(scalar_i64(&store, "PRAGMA freelist_count").await, 0);
+
+    assert_eq!(store.list_playlists().await.unwrap().len(), 1);
+    assert_eq!(store.list_playlists().await.unwrap()[0].id, playlist_id);
+    assert_eq!(
+        store.playlist_track_ids(&playlist_id).await.unwrap(),
+        [TrackId::new("track-1")]
+    );
+    assert_eq!(
+        store.load_queue_snapshot().await.unwrap(),
+        Some(sample_snapshot())
+    );
+    assert_eq!(store.list_folders().await.unwrap(), vec![folder]);
+    assert_eq!(store.list_tracks().await.unwrap(), vec![track]);
+    assert_eq!(
+        store.list_local_favourites().await.unwrap(),
+        [TrackId::new("t1")]
+    );
+    assert_eq!(
+        store.get_setting("theme").await.unwrap(),
+        Some("dark".to_owned())
+    );
+    assert_eq!(store.purge_all_cache().await.unwrap().removed_entries, 0);
+}
+
+#[tokio::test]
+async fn cleanup_reclaims_pages_above_4_mib_with_incremental_vacuum() {
+    let directory = tempfile::tempdir().unwrap();
+    let big_path = directory.path().join("big.db");
+    let big = SqliteStore::open(&big_path).unwrap().store;
+    let policy = CachePolicy::standard();
+    let count = policy
+        .incremental_vacuum_threshold_bytes
+        .div_ceil(u64::try_from(policy.max_entry_bytes).unwrap())
+        + 2;
+    for index in 0..count {
+        let entity_id = format!("old{index}");
+        assert!(
+            big.put_metadata(&cache_entry(
+                "deezer",
+                CacheEntityKind::Track,
+                &entity_id,
+                BASE_TIME,
+                policy.max_entry_bytes,
+            ))
+            .await
+            .unwrap()
+        );
+    }
+    let purged = big
+        .cleanup_expired(BASE_TIME + 7 * DAY_SECONDS + 1)
+        .await
+        .unwrap();
+    assert_eq!(purged.removed_entries, count);
+    assert_eq!(
+        purged.reclaimed_bytes,
+        count * u64::try_from(policy.max_entry_bytes).unwrap()
+    );
+    assert!(purged.reclaimed_bytes > policy.incremental_vacuum_threshold_bytes);
+    assert_eq!(
+        scalar_i64(&big, "PRAGMA freelist_count").await,
+        0,
+        "incremental vacuum runs when free pages exceed 4 MiB"
+    );
+
+    let small_path = directory.path().join("small.db");
+    let small = SqliteStore::open(&small_path).unwrap().store;
+    for index in 0..8 {
+        let entity_id = format!("small{index}");
+        assert!(
+            small
+                .put_metadata(&cache_entry(
+                    "deezer",
+                    CacheEntityKind::Track,
+                    &entity_id,
+                    BASE_TIME,
+                    policy.max_entry_bytes,
+                ))
+                .await
+                .unwrap()
+        );
+    }
+    let removed = small
+        .cleanup_expired(BASE_TIME + 7 * DAY_SECONDS + 1)
+        .await
+        .unwrap();
+    assert_eq!(removed.removed_entries, 8);
+    let free_pages = scalar_i64(&small, "PRAGMA freelist_count").await;
+    let page_size = scalar_i64(&small, "PRAGMA page_size").await;
+    let free_bytes = u64::try_from(free_pages)
+        .unwrap()
+        .saturating_mul(u64::try_from(page_size).unwrap());
+    assert!(
+        free_pages > 0,
+        "small cleanup leaves free pages below threshold"
+    );
+    assert!(free_bytes <= policy.incremental_vacuum_threshold_bytes);
+    assert_eq!(small.purge_all_cache().await.unwrap().removed_entries, 0);
+    assert_eq!(
+        scalar_i64(&small, "PRAGMA freelist_count").await,
+        0,
+        "full vacuum runs on clear cache"
+    );
+}
+
+#[tokio::test]
+async fn sqlite_full_fails_rolls_back_and_connection_stays_usable() {
+    let store = opened_memory();
+    let playlist = store.create_playlist("Kept").await.unwrap();
+    store.set_setting("theme", "dark").await.unwrap();
+    assert!(
+        store
+            .put_metadata(&cache_entry(
+                "deezer",
+                CacheEntityKind::Track,
+                "kept",
+                BASE_TIME,
+                32
+            ))
+            .await
+            .unwrap()
+    );
+    let page_count = scalar_i64(&store, "PRAGMA page_count").await;
+    store
+        .with_connection(move |connection| {
+            connection
+                .pragma_update(None, "max_page_count", page_count)
+                .map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let big_value = "x".repeat(200_000);
+    let setting_error = store.set_setting("too-big", &big_value).await.unwrap_err();
+    assert_disk_full(&setting_error);
+
+    let big_cache = CacheEntry {
+        provider_id: "fake".to_owned(),
+        kind: CacheEntityKind::Track,
+        entity_id: "too-big".to_owned(),
+        payload_json: cache_payload(CachePolicy::standard().max_entry_bytes),
+        fetched_at: BASE_TIME,
+    };
+    let cache_error = store.put_metadata(&big_cache).await.unwrap_err();
+    assert_disk_full(&cache_error);
+
+    assert_eq!(store.get_setting("too-big").await.unwrap(), None);
+    assert!(
+        store
+            .get_metadata("fake", CacheEntityKind::Track, "too-big", BASE_TIME)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        store.get_setting("theme").await.unwrap(),
+        Some("dark".to_owned())
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Track, "kept", BASE_TIME)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let listed = store.list_playlists().await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, playlist.id);
+
+    store
+        .with_connection(|connection| {
+            connection
+                .pragma_update(None, "max_page_count", 1_000_000_000_i64)
+                .map_err(StoreError::backend)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    store.set_setting("too-big", "now-works").await.unwrap();
+    assert_eq!(
+        store.get_setting("too-big").await.unwrap(),
+        Some("now-works".to_owned())
+    );
+    assert!(store.put_metadata(&big_cache).await.unwrap());
+    assert!(
+        store
+            .get_metadata("fake", CacheEntityKind::Track, "too-big", BASE_TIME)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+fn seed_populated_v2_database(
+    path: &Path,
+    folder: &LibraryFolder,
+    track: &IndexedTrack,
+    document: &str,
+) {
+    {
+        let connection = Connection::open(path).unwrap();
+        connection
+            .execute_batch(include_str!("migrations/0001_initial.sql"))
+            .unwrap();
+        connection
+            .execute_batch(include_str!("migrations/0002_local_library.sql"))
+            .unwrap();
+        connection
+            .execute_batch("PRAGMA user_version = 2;")
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO local_playlists (id, name, created_at, updated_at) \
+                 VALUES ('legacy', 'Legacy', 1, 1)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO local_playlist_tracks (playlist_id, track_id, position) \
+                 VALUES ('legacy', 't1', 0)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO queue_snapshot (id, document, updated_at) VALUES (1, ?1, 1)",
+                [document],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO library_folders (id, bookmark, display_path, added_at) \
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    folder.id.as_str(),
+                    folder.bookmark.as_slice(),
+                    folder.display_path.as_str(),
+                    folder.added_at
+                ],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO library_tracks (id, folder_id, relative_path, title, artist, \
+                 album, track_number, disc_number, year, genre, duration_ms, codec, \
+                 sample_rate_hz, bit_depth, channels, file_size, modified_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
+                 ?15, ?16, ?17)",
+                params![
+                    track.id.as_str(),
+                    track.folder_id.as_str(),
+                    track.relative_path.as_str(),
+                    track.title.as_str(),
+                    track.artist.as_str(),
+                    track.album.as_deref(),
+                    track.track_number.map(i64::from),
+                    track.disc_number.map(i64::from),
+                    track.year.map(i64::from),
+                    track.genre.as_deref(),
+                    track.duration_ms.map(|value| i64::try_from(value).unwrap()),
+                    track.codec.as_str(),
+                    track.sample_rate_hz.map(i64::from),
+                    track.bit_depth.map(i64::from),
+                    track.channels.map(i64::from),
+                    i64::try_from(track.file_size).unwrap(),
+                    track.modified_at
+                ],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO local_favourites (track_id, added_at) VALUES ('t1', 1)",
+                [],
+            )
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn v2_database_migrates_to_v3_preserving_data() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(DATABASE_FILE_NAME);
+    let snapshot = sample_snapshot();
+    let document = serde_json::to_string(&snapshot).unwrap();
+    let folder = LibraryFolder {
+        id: "f-legacy".to_owned(),
+        bookmark: vec![1, 2],
+        display_path: "/Music/Legacy".to_owned(),
+        added_at: 10,
+    };
+    let track = sample_indexed("t1", "f-legacy", "track.flac");
+    seed_populated_v2_database(&path, &folder, &track, &document);
+
+    let opened = SqliteStore::open(&path).unwrap();
+    assert!(opened.quarantined.is_none());
+    let store = opened.store;
+    assert_eq!(
+        scalar_i64(&store, "PRAGMA user_version").await,
+        i64::from(SCHEMA_VERSION)
+    );
+    assert_eq!(pragma_value(&store, "auto_vacuum").await, "2");
+    assert_eq!(
+        table_names(&store).await,
+        [
+            "library_folders",
+            "library_tracks",
+            "local_favourites",
+            "local_playlist_tracks",
+            "local_playlists",
+            "metadata_cache",
+            "queue_snapshot",
+            "settings",
+        ]
+    );
+    let playlists = store.list_playlists().await.unwrap();
+    assert_eq!(playlists.len(), 1);
+    assert_eq!(playlists[0].id, PlaylistId::new("legacy"));
+    assert_eq!(playlists[0].title, "Legacy");
+    assert_eq!(playlists[0].track_count, Some(1));
+    assert_eq!(
+        store.playlist_track_ids(&playlists[0].id).await.unwrap(),
+        [TrackId::new("t1")]
+    );
+    assert_eq!(store.load_queue_snapshot().await.unwrap(), Some(snapshot));
+    assert_eq!(store.list_folders().await.unwrap(), vec![folder]);
+    assert_eq!(store.list_tracks().await.unwrap(), vec![track]);
+    assert_eq!(
+        store.list_local_favourites().await.unwrap(),
+        [TrackId::new("t1")]
+    );
+    assert_eq!(
+        store.cache_stats().await.unwrap(),
+        deezly_domain::store::CacheStats::default()
+    );
+    assert_eq!(store.get_setting("theme").await.unwrap(), None);
+    store.set_setting("theme", "dark").await.unwrap();
+    assert_eq!(
+        store.get_setting("theme").await.unwrap(),
+        Some("dark".to_owned())
+    );
+    assert!(
+        store
+            .put_metadata(&cache_entry(
+                "deezer",
+                CacheEntityKind::Artist,
+                "a1",
+                BASE_TIME,
+                24
+            ))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Artist, "a1", BASE_TIME)
+            .await
+            .unwrap()
+            .is_some()
     );
 }
 
