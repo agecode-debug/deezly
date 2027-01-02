@@ -185,6 +185,25 @@ struct RangeSpec {
     max_rate: u32,
 }
 
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "crate-internal item in a private module; pub would trip unreachable_pub"
+)]
+pub(crate) fn choose_supported_config(
+    supported: &[OutputConfig],
+    request: OutputRequest,
+) -> Option<OutputConfig> {
+    let ranges: Vec<RangeSpec> = supported
+        .iter()
+        .map(|config| RangeSpec {
+            channels: config.channels,
+            min_rate: config.sample_rate,
+            max_rate: config.sample_rate,
+        })
+        .collect();
+    choose_config(&ranges, request)
+}
+
 fn choose_config(ranges: &[RangeSpec], request: OutputRequest) -> Option<OutputConfig> {
     let mut channel_candidates = Vec::with_capacity(2);
     channel_candidates.push(request.source_channels);

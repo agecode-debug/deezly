@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::sync::{Arc, Mutex};
 
 use deezly_domain::error::ProviderError;
 use deezly_domain::provider::AudioSource;
@@ -50,6 +51,52 @@ pub struct MediaSource {
     window_valid: usize,
     eof: bool,
     cancel: Option<CancellationToken>,
+    read_cancel: Option<ReadCancel>,
+}
+
+/// Cancellation handle for one in-flight async read.
+///
+/// Cancelling the pending read replaces the current child token and cancels the
+/// old one, so the next read starts with a fresh token while the pipeline
+/// lifetime token still cancels everything on stop.
+#[derive(Debug, Clone)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "crate-internal item in a private module; pub would trip unreachable_pub"
+)]
+pub(crate) struct ReadCancel {
+    lifetime: CancellationToken,
+    current: Arc<Mutex<CancellationToken>>,
+}
+
+impl ReadCancel {
+    fn new(lifetime: CancellationToken) -> Self {
+        let current = lifetime.child_token();
+        Self {
+            lifetime,
+            current: Arc::new(Mutex::new(current)),
+        }
+    }
+
+    fn current(&self) -> CancellationToken {
+        self.current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Cancels the read that is currently in flight; later reads use a fresh token.
+    pub(crate) fn cancel_pending(&self) {
+        let next = self.lifetime.child_token();
+        let old = {
+            let mut guard = self
+                .current
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            std::mem::replace(&mut *guard, next)
+        };
+        old.cancel();
+    }
 }
 
 impl MediaSource {
@@ -67,6 +114,7 @@ impl MediaSource {
             window_valid: 0,
             eof: false,
             cancel: None,
+            read_cancel: None,
         }
     }
 
@@ -83,18 +131,26 @@ impl MediaSource {
         cancel: &CancellationToken,
     ) -> Self {
         let pipeline_cancel = cancel.child_token();
-        let mut media = Self::new(Box::new(AsyncRangeSource::new(
+        let read_cancel = ReadCancel::new(pipeline_cancel.clone());
+        let mut media = Self::new(Box::new(AsyncRangeSource::with_read_cancel(
             source,
             runtime,
             pipeline_cancel.clone(),
+            read_cancel.clone(),
         )));
         media.cancel = Some(pipeline_cancel);
+        media.read_cancel = Some(read_cancel);
         media
     }
 
     /// Cancellation token shared with an async source adapter, when present.
     pub(crate) fn cancel_token(&self) -> Option<CancellationToken> {
         self.cancel.clone()
+    }
+
+    /// Handle that cancels only the in-flight async read, when present.
+    pub(crate) fn read_cancel(&self) -> Option<ReadCancel> {
+        self.read_cancel.clone()
     }
 
     /// Declared stream length in bytes when known.
@@ -245,15 +301,28 @@ pub struct AsyncRangeSource {
     source: AudioSource,
     runtime: Handle,
     cancel: CancellationToken,
+    read_cancel: ReadCancel,
 }
 
 impl AsyncRangeSource {
     /// Creates an adapter that performs ranged reads on `runtime` with `cancel`.
-    pub const fn new(source: AudioSource, runtime: Handle, cancel: CancellationToken) -> Self {
+    #[must_use]
+    pub fn new(source: AudioSource, runtime: Handle, cancel: CancellationToken) -> Self {
+        let read_cancel = ReadCancel::new(cancel.clone());
+        Self::with_read_cancel(source, runtime, cancel, read_cancel)
+    }
+
+    const fn with_read_cancel(
+        source: AudioSource,
+        runtime: Handle,
+        cancel: CancellationToken,
+        read_cancel: ReadCancel,
+    ) -> Self {
         Self {
             source,
             runtime,
             cancel,
+            read_cancel,
         }
     }
 }
@@ -277,7 +346,13 @@ impl RangeSource for AsyncRangeSource {
         if length == 0 {
             return Ok(Vec::new());
         }
-        let cancel = self.cancel.clone();
+        let cancel = self.read_cancel.current();
+        if cancel.is_cancelled() {
+            return Err(AudioError::source_error_kind(
+                deezly_domain::error::ProviderErrorKind::Unavailable,
+                "audio read cancelled",
+            ));
+        }
         let start_result = self.runtime.block_on(self.source.read_range(
             start,
             length.min(READ_CHUNK_BYTES),

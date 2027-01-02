@@ -9,8 +9,8 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -50,20 +50,21 @@ fn peak(samples: &[f32]) -> f32 {
         .fold(0.0_f32, |acc, value| acc.max(value.abs()))
 }
 
-fn render_until_audible(output: &TestOutputHandle) -> Vec<f32> {
-    for _ in 0..200 {
-        let samples = output.render(512).expect("render on active stream");
+fn render_audible_within(output: &TestOutputHandle, max_frames: usize) -> Option<Vec<f32>> {
+    let mut rendered = 0usize;
+    while rendered < max_frames {
+        let samples = output.render(512).ok()?;
+        rendered += 512;
         if peak(&samples) > 0.01 {
-            return samples;
+            return Some(samples);
         }
         thread::yield_now();
     }
-    expect_audible(&[])
+    None
 }
 
-fn expect_audible(samples: &[f32]) -> Vec<f32> {
-    assert!(peak(samples) > 0.01, "expected audible samples");
-    samples.to_vec()
+fn render_until_audible(output: &TestOutputHandle) -> Vec<f32> {
+    render_audible_within(output, 200 * 512).expect("audible output within 200 render buffers")
 }
 
 const fn stereo_config(sample_rate: u32) -> OutputConfig {
@@ -189,7 +190,8 @@ fn plays_pauses_resumes_seeks_and_stops() {
             position: Duration::from_millis(250)
         }
     );
-    let after_seek = render_until_audible(&running.output);
+    let after_seek = render_audible_within(&running.output, 4_096)
+        .expect("audio within 8 output buffers after Seeked (stale ring frames are dropped)");
     assert!(peak(&after_seek) > 0.01, "audio after seek is audible");
     let seek_position = running.playback.position();
     assert!(
@@ -631,5 +633,404 @@ fn streaming_reads_stay_bounded_for_long_track() {
         "fetched {fetched} bytes while only one second played"
     );
     drop(log);
+    running.playback.stop();
+}
+
+struct BlockingOnceReader {
+    bytes: Vec<u8>,
+    blocked: Option<mpsc::Sender<()>>,
+}
+
+#[async_trait]
+impl AudioReader for BlockingOnceReader {
+    async fn read_range(
+        &mut self,
+        start: u64,
+        length: usize,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<u8>, ProviderError> {
+        if is_streaming_window(start)
+            && let Some(blocked) = self.blocked.take()
+        {
+            let _ = blocked.send(());
+            cancel.cancelled().await;
+            return Err(ProviderError::cancelled());
+        }
+        let begin = usize::try_from(start).unwrap_or(self.bytes.len());
+        if begin >= self.bytes.len() {
+            return Ok(Vec::new());
+        }
+        let end = begin.saturating_add(length).min(self.bytes.len());
+        Ok(self.bytes[begin..end].to_vec())
+    }
+}
+
+#[test]
+fn seek_cancels_blocked_source_read() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let bytes = fixture_bytes("tone.wav");
+    let (blocked_tx, blocked_rx) = mpsc::channel();
+    let reader = BlockingOnceReader {
+        bytes: bytes.clone(),
+        blocked: Some(blocked_tx),
+    };
+    let external_cancel = CancellationToken::new();
+    let source = AudioSource::new(
+        Some(u64::try_from(bytes.len()).unwrap_or(u64::MAX)),
+        true,
+        None,
+        reader,
+    );
+    let media = MediaSource::from_audio_source(source, runtime.handle().clone(), &external_cancel);
+    let (backend, output) = TestOutputBackend::accept_all();
+    let running = start_pipeline(media, PipelineConfig::local(), backend, output);
+    assert_eq!(
+        running.output.next_stream().expect("stream opened"),
+        stereo_config(44_100)
+    );
+    assert_eq!(recv_event(&running.events), PipelineEvent::FirstSound);
+    blocked_rx
+        .recv_timeout(EVENT_TIMEOUT)
+        .expect("decoder reaches the blocking read");
+
+    let started = Instant::now();
+    running
+        .playback
+        .seek(Duration::from_millis(250))
+        .expect("seek");
+    assert_eq!(
+        recv_event(&running.events),
+        PipelineEvent::Seeked {
+            position: Duration::from_millis(250)
+        }
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "seek cancels the blocked read instead of waiting for the provider timeout"
+    );
+    let after_seek = render_audible_within(&running.output, 4_096)
+        .expect("audio after seek cancellation is audible");
+    assert!(peak(&after_seek) > 0.01);
+    let position = running.playback.position();
+    assert!(
+        position >= Duration::from_millis(250),
+        "position reflects the seek target: {position:?}"
+    );
+    running.playback.stop();
+    assert!(!external_cancel.is_cancelled());
+}
+
+struct BlockingProbeReader {
+    blocked: Option<mpsc::Sender<()>>,
+}
+
+#[async_trait]
+impl AudioReader for BlockingProbeReader {
+    async fn read_range(
+        &mut self,
+        _start: u64,
+        _length: usize,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<u8>, ProviderError> {
+        if let Some(blocked) = self.blocked.take() {
+            let _ = blocked.send(());
+            cancel.cancelled().await;
+            return Err(ProviderError::cancelled());
+        }
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn start_cancellation_during_blocked_probe_returns_error() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let (blocked_tx, blocked_rx) = mpsc::channel();
+    let source = AudioSource::new(
+        Some(1_024),
+        true,
+        None,
+        BlockingProbeReader {
+            blocked: Some(blocked_tx),
+        },
+    );
+    let cancel = CancellationToken::new();
+    let media = MediaSource::from_audio_source(source, runtime.handle().clone(), &cancel);
+    let (done_tx, done_rx) = mpsc::channel();
+    let starter = thread::spawn(move || {
+        let (backend, _output) = TestOutputBackend::accept_all();
+        let (events_tx, _events_rx) = mpsc::channel();
+        let result =
+            AudioPipeline::start(media, PipelineConfig::local(), Box::new(backend), events_tx);
+        let kind = match result {
+            Ok(handle) => {
+                handle.stop();
+                None
+            }
+            Err(error) => Some(error.kind()),
+        };
+        let _ = done_tx.send(kind);
+    });
+    blocked_rx
+        .recv_timeout(EVENT_TIMEOUT)
+        .expect("probe read is blocked");
+    cancel.cancel();
+    let kind = done_rx
+        .recv_timeout(EVENT_TIMEOUT)
+        .expect("start returns after external cancellation");
+    assert_eq!(kind, Some(ProviderErrorKind::Unavailable));
+    starter.join().expect("starter thread joins");
+}
+
+struct GatedSource {
+    bytes: Vec<u8>,
+    released: Arc<(Mutex<bool>, Condvar)>,
+    blocked: Option<mpsc::Sender<()>>,
+}
+
+impl RangeSource for GatedSource {
+    fn length(&self) -> Option<u64> {
+        Some(u64::try_from(self.bytes.len()).unwrap_or(u64::MAX))
+    }
+
+    fn seekable(&self) -> bool {
+        true
+    }
+
+    fn read_range(&mut self, start: u64, length: usize) -> Result<Vec<u8>, AudioError> {
+        if (4_096..170_000).contains(&start) {
+            if let Some(blocked) = self.blocked.take() {
+                let _ = blocked.send(());
+            }
+            let (lock, condvar) = &*self.released;
+            let guard = lock.lock().expect("gate lock");
+            let mut guard = condvar.wait_while(guard, |open| !*open).expect("gate wait");
+            *guard = true;
+            drop(guard);
+        }
+        let begin = usize::try_from(start).unwrap_or(self.bytes.len());
+        if begin >= self.bytes.len() {
+            return Ok(Vec::new());
+        }
+        let end = begin.saturating_add(length).min(self.bytes.len());
+        Ok(self.bytes[begin..end].to_vec())
+    }
+}
+
+#[test]
+fn network_threshold_waits_for_buffer_before_first_sound() {
+    let wav = make_wav(44_100, 2, 88_200);
+    let released = Arc::new((Mutex::new(false), Condvar::new()));
+    let (blocked_tx, blocked_rx) = mpsc::channel();
+    let source = GatedSource {
+        bytes: wav,
+        released: Arc::clone(&released),
+        blocked: Some(blocked_tx),
+    };
+    let (backend, output) = TestOutputBackend::accept_all();
+    let running = start_pipeline(
+        MediaSource::new(Box::new(source)),
+        PipelineConfig::network(),
+        backend,
+        output,
+    );
+    assert_eq!(
+        running.output.next_stream().expect("stream opened"),
+        stereo_config(44_100)
+    );
+    blocked_rx
+        .recv_timeout(EVENT_TIMEOUT)
+        .expect("decoder buffers less than the network threshold and waits for data");
+    assert!(
+        matches!(running.events.try_recv(), Err(TryRecvError::Empty)),
+        "FirstSound is not emitted before the 1 s network threshold"
+    );
+    let silent = running
+        .output
+        .render(1_024)
+        .expect("render before threshold");
+    assert!(
+        silent.iter().all(|value| value.abs() < f32::EPSILON),
+        "gate stays closed before the threshold"
+    );
+    assert_eq!(running.playback.position(), Duration::ZERO);
+
+    {
+        let (lock, condvar) = &*released;
+        let mut open = lock.lock().expect("gate lock");
+        *open = true;
+        drop(open);
+        condvar.notify_all();
+    }
+    assert_eq!(recv_event(&running.events), PipelineEvent::FirstSound);
+    let audible = render_until_audible(&running.output);
+    assert!(
+        peak(&audible) > 0.01,
+        "network stream starts after threshold"
+    );
+    running.playback.stop();
+}
+
+#[test]
+fn resampled_track_drains_to_track_ended() {
+    let (backend, output) = TestOutputBackend::new(vec![stereo_config(48_000)]);
+    let running = start_pipeline(
+        fixture_media("tone-flac24-192.flac"),
+        PipelineConfig::local(),
+        backend,
+        output,
+    );
+    assert_eq!(
+        running.output.next_stream().expect("stream opened"),
+        stereo_config(48_000)
+    );
+    assert_eq!(recv_event(&running.events), PipelineEvent::FirstSound);
+    let mut audible = false;
+    let mut ended = false;
+    let deadline = Instant::now() + EVENT_TIMEOUT;
+    while Instant::now() < deadline {
+        match running.events.try_recv() {
+            Ok(PipelineEvent::TrackEnded) => {
+                ended = true;
+                break;
+            }
+            Ok(other) => assert!(
+                matches!(other, PipelineEvent::FirstSound),
+                "unexpected event before TrackEnded: {other:?}"
+            ),
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => break,
+        }
+        let Ok(samples) = running.output.render(2_400) else {
+            break;
+        };
+        if peak(&samples) > 0.01 {
+            audible = true;
+        }
+        thread::yield_now();
+    }
+    assert!(ended, "resampled track ends within the event timeout");
+    assert!(audible, "resampled audio is audible before the track ends");
+    assert!(matches!(
+        running.events.recv_timeout(EVENT_TIMEOUT),
+        Err(RecvTimeoutError::Disconnected)
+    ));
+    running.playback.stop();
+}
+
+#[test]
+fn fatal_output_error_emits_error_and_stops() {
+    let (backend, output) = TestOutputBackend::accept_all();
+    let running = start_pipeline(
+        fixture_media("tone.wav"),
+        PipelineConfig::local(),
+        backend,
+        output,
+    );
+    assert_eq!(
+        running.output.next_stream().expect("stream opened"),
+        stereo_config(44_100)
+    );
+    assert_eq!(recv_event(&running.events), PipelineEvent::FirstSound);
+    running
+        .output
+        .send_event(OutputEvent::Fatal(AudioError::unavailable("device lost")))
+        .expect("fatal output error");
+    let error = match recv_event(&running.events) {
+        PipelineEvent::Error(error) => Some(error),
+        _ => None,
+    }
+    .expect("fatal output error emits Error");
+    assert_eq!(error.kind(), ProviderErrorKind::Unavailable);
+    assert!(error.to_string().contains("device lost"));
+    assert!(matches!(
+        running.events.recv_timeout(EVENT_TIMEOUT),
+        Err(RecvTimeoutError::Disconnected)
+    ));
+    running.playback.stop();
+}
+
+#[test]
+fn stream_invalidated_while_paused_stays_paused() {
+    let (backend, output) = TestOutputBackend::accept_all();
+    let running = start_pipeline(
+        fixture_media("tone.wav"),
+        PipelineConfig::local(),
+        backend,
+        output,
+    );
+    assert_eq!(
+        running.output.next_stream().expect("stream opened"),
+        stereo_config(44_100)
+    );
+    assert_eq!(recv_event(&running.events), PipelineEvent::FirstSound);
+    let first = running.output.render(4_410).expect("first render");
+    assert!(peak(&first) > 0.05);
+    running.playback.pause().expect("pause");
+    assert_eq!(
+        recv_event(&running.events),
+        PipelineEvent::StateChanged(PipelineState::Paused)
+    );
+    let _fade = running.output.render(1_000).expect("fade render");
+    let _silent = running.output.render(512).expect("silent render");
+    let paused_position = running.playback.position();
+
+    running
+        .output
+        .send_event(OutputEvent::StreamInvalidated)
+        .expect("stream invalidation");
+    assert_eq!(
+        running.output.next_stream().expect("rebuilt stream opened"),
+        stereo_config(44_100)
+    );
+    let rebuilt_silence = running.output.render(512).expect("silent rebuilt render");
+    assert!(
+        rebuilt_silence
+            .iter()
+            .all(|value| value.abs() < f32::EPSILON),
+        "rebuilt stream stays silent while paused"
+    );
+    assert_eq!(running.playback.position(), paused_position);
+    running.playback.resume().expect("resume");
+    assert_eq!(
+        recv_event(&running.events),
+        PipelineEvent::StateChanged(PipelineState::Playing)
+    );
+    let resumed = render_until_audible(&running.output);
+    assert!(peak(&resumed) > 0.01);
+    running.playback.stop();
+}
+
+#[test]
+fn configured_ramp_duration_is_used() {
+    let config = PipelineConfig {
+        ramp_duration: Duration::from_millis(100),
+        ..PipelineConfig::local()
+    };
+    let (backend, output) = TestOutputBackend::accept_all();
+    let running = start_pipeline(fixture_media("tone.wav"), config, backend, output);
+    assert_eq!(
+        running.output.next_stream().expect("stream opened"),
+        stereo_config(44_100)
+    );
+    assert_eq!(recv_event(&running.events), PipelineEvent::FirstSound);
+    let first = running.output.render(512).expect("first ramp render");
+    assert!(
+        peak(&first) < 0.08,
+        "100 ms ramp keeps the first buffer quiet (peak {})",
+        peak(&first)
+    );
+    let later = running.output.render(4_096).expect("late ramp render");
+    assert!(
+        peak(&later) > 0.15,
+        "audio reaches full gain after the configured ramp"
+    );
     running.playback.stop();
 }

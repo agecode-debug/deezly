@@ -17,7 +17,7 @@ use crate::output::{
 };
 use crate::resample::StreamResampler;
 use crate::ring::{self, RingSample};
-use crate::source::MediaSource;
+use crate::source::{MediaSource, ReadCancel};
 
 /// Startup buffering threshold for local files (ADR 0003, ADR 0005).
 pub const LOCAL_START_THRESHOLD: Duration = Duration::from_millis(250);
@@ -193,6 +193,7 @@ impl AudioPipeline {
         events: Sender<PipelineEvent>,
     ) -> Result<PipelineHandle, AudioError> {
         let cancel = media.cancel_token().unwrap_or_default();
+        let read_cancel = media.read_cancel();
         let volume = clamp_volume(config.initial_volume);
         let shared = Arc::new(Shared::new(volume));
         let (control_tx, control_rx) = mpsc::channel();
@@ -204,6 +205,7 @@ impl AudioPipeline {
             events,
             shared: Arc::clone(&shared),
             cancel: cancel.clone(),
+            read_cancel,
             control_tx: control_tx.clone(),
             control_rx,
             ready_tx,
@@ -342,6 +344,7 @@ struct RunArgs {
     events: Sender<PipelineEvent>,
     shared: Arc<Shared>,
     cancel: CancellationToken,
+    read_cancel: Option<ReadCancel>,
     control_tx: Sender<Control>,
     control_rx: Receiver<Control>,
     ready_tx: SyncSender<Result<AudioInfo, AudioError>>,
@@ -370,6 +373,7 @@ fn run_controller(args: RunArgs) {
         events,
         shared,
         cancel,
+        read_cancel,
         control_tx,
         control_rx,
         ready_tx,
@@ -415,6 +419,12 @@ fn run_controller(args: RunArgs) {
         }
     };
 
+    if cancel.is_cancelled() {
+        stop_decoder(&mut decoder_thread, &decoder_tx, &cancel);
+        let _ = ready_tx.send(Err(AudioError::unavailable("audio startup cancelled")));
+        return;
+    }
+
     let setup_command = DecoderCommand::Setup {
         producer: setup.producer,
         output_rate: setup.output_config.sample_rate,
@@ -436,6 +446,8 @@ fn run_controller(args: RunArgs) {
         events,
         shared,
         cancel,
+        read_cancel,
+        ramp_duration: config.ramp_duration,
         control_rx,
         decoder_tx,
         decoder_thread,
@@ -537,14 +549,21 @@ struct OutputSetup {
     threshold_samples: usize,
 }
 
-fn setup_output(
+struct OpenedOutput {
+    output_config: OutputConfig,
+    stream: Box<dyn OutputStream>,
+    producer: Producer<RingSample>,
+    capacity: usize,
+}
+
+fn open_output(
     backend: &mut dyn OutputBackend,
     info: &AudioInfo,
-    config: PipelineConfig,
     shared: &Arc<Shared>,
-    decoder_thread: Option<&JoinHandle<()>>,
+    decoder_thread: Option<Thread>,
+    ramp_duration: Duration,
     backend_tx: &Sender<OutputEvent>,
-) -> Result<OutputSetup, AudioError> {
+) -> Result<OpenedOutput, AudioError> {
     let request = OutputRequest {
         source_rate: info.sample_rate,
         source_channels: info.channels,
@@ -562,30 +581,54 @@ fn setup_output(
     shared
         .output_rate
         .store(output_config.sample_rate, Ordering::Release);
-    shared.base_ms.store(0, Ordering::Release);
-    shared.active_generation.store(1, Ordering::Release);
-    shared.gate_generation.store(0, Ordering::Release);
-    shared.played_generation.store(0, Ordering::Release);
-    shared.played_frames.store(0, Ordering::Release);
-    let decoder_handle = decoder_thread.map(|handle| handle.thread().clone());
     let mut renderer = Renderer::new(
         consumer,
         Arc::clone(shared),
         output_config.channels,
-        decoder_handle,
+        decoder_thread,
+        ramp_duration,
     );
     let render: RenderCallback = Box::new(move |data: &mut [f32]| renderer.render(data));
     let stream = backend.open_stream(&output_config, render, backend_tx.clone())?;
-    let threshold = ring::threshold_samples(
-        config.start_threshold,
-        output_config.sample_rate,
-        output_config.channels,
-    )
-    .min(capacity);
-    Ok(OutputSetup {
+    Ok(OpenedOutput {
         output_config,
         stream,
         producer,
+        capacity,
+    })
+}
+
+fn setup_output(
+    backend: &mut dyn OutputBackend,
+    info: &AudioInfo,
+    config: PipelineConfig,
+    shared: &Arc<Shared>,
+    decoder_thread: Option<&JoinHandle<()>>,
+    backend_tx: &Sender<OutputEvent>,
+) -> Result<OutputSetup, AudioError> {
+    let opened = open_output(
+        backend,
+        info,
+        shared,
+        decoder_thread.map(|handle| handle.thread().clone()),
+        config.ramp_duration,
+        backend_tx,
+    )?;
+    shared.played_frames.store(0, Ordering::Release);
+    shared.played_generation.store(0, Ordering::Release);
+    shared.base_ms.store(0, Ordering::Release);
+    shared.active_generation.store(1, Ordering::Release);
+    shared.gate_generation.store(0, Ordering::Release);
+    let threshold = ring::threshold_samples(
+        config.start_threshold,
+        opened.output_config.sample_rate,
+        opened.output_config.channels,
+    )
+    .min(opened.capacity);
+    Ok(OutputSetup {
+        output_config: opened.output_config,
+        stream: opened.stream,
+        producer: opened.producer,
         threshold_samples: threshold,
     })
 }
@@ -600,6 +643,8 @@ struct Controller {
     events: Sender<PipelineEvent>,
     shared: Arc<Shared>,
     cancel: CancellationToken,
+    read_cancel: Option<ReadCancel>,
+    ramp_duration: Duration,
     control_rx: Receiver<Control>,
     decoder_tx: Sender<DecoderCommand>,
     decoder_thread: Option<JoinHandle<()>>,
@@ -743,9 +788,9 @@ impl Controller {
         let generation = next_generation(self.generation);
         self.generation = generation;
         let millis = u64::try_from(clamped.as_millis()).unwrap_or(u64::MAX);
-        self.shared.base_ms.store(millis, Ordering::Release);
         self.shared.played_frames.store(0, Ordering::Release);
         self.shared.played_generation.store(0, Ordering::Release);
+        self.shared.base_ms.store(millis, Ordering::Release);
         self.shared
             .active_generation
             .store(generation, Ordering::Release);
@@ -764,8 +809,13 @@ impl Controller {
                 "audio decoder is not running",
             )));
             self.finished = true;
-        } else if let Some(handle) = self.decoder_thread.as_ref() {
-            handle.thread().unpark();
+        } else {
+            if let Some(read_cancel) = &self.read_cancel {
+                read_cancel.cancel_pending();
+            }
+            if let Some(handle) = self.decoder_thread.as_ref() {
+                handle.thread().unpark();
+            }
         }
     }
 
@@ -837,66 +887,49 @@ impl Controller {
 
     fn rebuild_stream(&mut self) -> Result<(), AudioError> {
         let position = self.position();
-        let request = OutputRequest {
-            source_rate: self.info.sample_rate,
-            source_channels: self.info.channels,
-        };
-        let output_config = self.backend.select_config(&request)?;
-        if output_config.sample_rate == 0 || output_config.channels == 0 {
-            return Err(AudioError::unavailable("invalid output configuration"));
-        }
-        let _ = ChannelLayout::new(self.info.channels, output_config.channels)?;
-        let capacity =
-            ring::ring_capacity_samples(output_config.sample_rate, output_config.channels);
-        if capacity < usize::from(output_config.channels) {
-            return Err(AudioError::unavailable("invalid output configuration"));
-        }
-        let (producer, consumer) = ring::create_ring(capacity);
+        let millis = u64::try_from(position.as_millis()).unwrap_or(u64::MAX);
+        let backend_tx = self
+            .backend_tx
+            .as_ref()
+            .ok_or_else(|| AudioError::unavailable("output event channel is closed"))?
+            .clone();
+        let decoder_handle = self
+            .decoder_thread
+            .as_ref()
+            .map(|handle| handle.thread().clone());
+        self.stream = None;
+        let opened = open_output(
+            self.backend.as_mut(),
+            &self.info,
+            &self.shared,
+            decoder_handle,
+            self.ramp_duration,
+            &backend_tx,
+        )?;
         let generation = next_generation(self.generation);
         self.generation = generation;
-        let millis = u64::try_from(position.as_millis()).unwrap_or(u64::MAX);
-        self.shared
-            .output_rate
-            .store(output_config.sample_rate, Ordering::Release);
-        self.shared.base_ms.store(millis, Ordering::Release);
         self.shared.played_frames.store(0, Ordering::Release);
         self.shared.played_generation.store(0, Ordering::Release);
+        self.shared.base_ms.store(millis, Ordering::Release);
         self.shared
             .active_generation
             .store(generation, Ordering::Release);
         self.shared
             .gate_generation
             .store(generation, Ordering::Release);
-        self.stream = None;
-        let decoder_handle = self
-            .decoder_thread
-            .as_ref()
-            .map(|handle| handle.thread().clone());
-        let mut renderer = Renderer::new(
-            consumer,
-            Arc::clone(&self.shared),
-            output_config.channels,
-            decoder_handle,
-        );
-        let render: RenderCallback = Box::new(move |data: &mut [f32]| renderer.render(data));
-        let backend_tx = self
-            .backend_tx
-            .as_ref()
-            .ok_or_else(|| AudioError::unavailable("output event channel is closed"))?
-            .clone();
-        let stream = self
-            .backend
-            .open_stream(&output_config, render, backend_tx)?;
-        self.stream = Some(stream);
+        self.stream = Some(opened.stream);
         self.decoder_tx
             .send(DecoderCommand::Reconfigure {
-                producer,
-                output_rate: output_config.sample_rate,
-                output_channels: output_config.channels,
+                producer: opened.producer,
+                output_rate: opened.output_config.sample_rate,
+                output_channels: opened.output_config.channels,
                 generation,
                 position,
             })
             .map_err(|_| AudioError::unavailable("audio decoder is not running"))?;
+        if let Some(read_cancel) = &self.read_cancel {
+            read_cancel.cancel_pending();
+        }
         if let Some(handle) = self.decoder_thread.as_ref() {
             handle.thread().unpark();
         }
@@ -970,9 +1003,10 @@ impl Renderer {
         shared: Arc<Shared>,
         channels: u16,
         decoder_thread: Option<Thread>,
+        ramp_duration: Duration,
     ) -> Self {
         let rate = shared.output_rate.load(Ordering::Acquire).max(1);
-        let ramp = GainRamp::new(rate, Duration::from_millis(DEFAULT_RAMP_MS));
+        let ramp = GainRamp::new(rate, ramp_duration);
         Self {
             consumer,
             shared,
@@ -1012,9 +1046,13 @@ impl Renderer {
             }
         } else {
             let frames_total = data.len() / channels;
-            for frame_index in 0..frames_total {
+            let mut frame_index = 0usize;
+            while frame_index < frames_total {
                 if paused && self.ramp.is_silent() {
                     break;
+                }
+                if self.drop_stale_frames(active) {
+                    popped_any = true;
                 }
                 if self.consumer.slots() < channels {
                     self.ramp.reset_and_ramp();
@@ -1053,6 +1091,7 @@ impl Renderer {
                     *sample *= gain;
                 }
                 self.local_played_frames = self.local_played_frames.saturating_add(1);
+                frame_index += 1;
             }
         }
         self.shared
@@ -1064,6 +1103,35 @@ impl Renderer {
         if popped_any && let Some(thread) = &self.decoder_thread {
             thread.unpark();
         }
+    }
+
+    /// Drops complete stale-generation frames at the head of the ring without
+    /// consuming output time, so a seek does not play ring silence first.
+    fn drop_stale_frames(&mut self, active: u32) -> bool {
+        let channels = self.channels;
+        let mut dropped_any = false;
+        loop {
+            let head_is_active = self
+                .consumer
+                .peek()
+                .is_ok_and(|sample| sample.generation == active);
+            if head_is_active || self.consumer.slots() < channels {
+                break;
+            }
+            let mut dropped = 0usize;
+            for _ in 0..channels {
+                if self.consumer.pop().is_ok() {
+                    dropped += 1;
+                    dropped_any = true;
+                } else {
+                    break;
+                }
+            }
+            if dropped == 0 {
+                break;
+            }
+        }
+        dropped_any
     }
 }
 
@@ -1077,13 +1145,14 @@ fn run_decoder(
     let probed = match decode::open(media) {
         Ok(probed) => probed,
         Err(error) => {
-            if !cancel.is_cancelled() {
-                let _ = control.send(Control::Decoder(DecoderEvent::Failed(error)));
-            }
+            let _ = control.send(Control::Decoder(DecoderEvent::Failed(error)));
             return;
         }
     };
     if cancel.is_cancelled() {
+        let _ = control.send(Control::Decoder(DecoderEvent::Failed(
+            AudioError::unavailable("audio startup cancelled"),
+        )));
         return;
     }
     let info = probed.info.clone();
@@ -1127,9 +1196,7 @@ fn run_decoder(
     ) {
         Ok(runtime) => runtime,
         Err(error) => {
-            if !cancel.is_cancelled() {
-                let _ = control.send(Control::Decoder(DecoderEvent::Failed(error)));
-            }
+            let _ = control.send(Control::Decoder(DecoderEvent::Failed(error)));
             return;
         }
     };
@@ -1240,14 +1307,28 @@ impl DecoderRuntime {
                 thread::park();
                 continue;
             }
-            match self.decode_and_push()? {
-                Step::Continue | Step::Restart => {}
-                Step::Exit => return Ok(()),
-                Step::EndOfStream => {
-                    let _ = self
-                        .control
-                        .send(Control::Decoder(DecoderEvent::EndOfStream));
-                    self.waiting_drain = true;
+            match self.decode_and_push() {
+                Ok(step) => match step {
+                    Step::Continue | Step::Restart => {}
+                    Step::Exit => return Ok(()),
+                    Step::EndOfStream => {
+                        let _ = self
+                            .control
+                            .send(Control::Decoder(DecoderEvent::EndOfStream));
+                        self.waiting_drain = true;
+                    }
+                },
+                Err(error) => {
+                    // A seek or stream rebuild cancels the in-flight source
+                    // read; apply the pending command instead of failing.
+                    if self.cancel.is_cancelled() {
+                        return Ok(());
+                    }
+                    match self.poll_commands()? {
+                        PollOutcome::None => return Err(error),
+                        PollOutcome::Restart => {}
+                        PollOutcome::Stop => return Ok(()),
+                    }
                 }
             }
         }
@@ -1446,7 +1527,13 @@ mod tests {
         shared.active_generation.store(1, Ordering::Release);
         let capacity = ring::ring_capacity_samples(rate, channels);
         let (producer, consumer) = ring::create_ring(capacity);
-        let renderer = Renderer::new(consumer, Arc::clone(&shared), channels, None);
+        let renderer = Renderer::new(
+            consumer,
+            Arc::clone(&shared),
+            channels,
+            None,
+            Duration::from_millis(DEFAULT_RAMP_MS),
+        );
         (shared, producer, renderer)
     }
 
@@ -1536,7 +1623,7 @@ mod tests {
     }
 
     #[test]
-    fn renderer_skips_stale_generation_frames_without_counting_them() {
+    fn renderer_drops_stale_generation_frames_without_spending_output_time() {
         let (shared, mut producer, mut renderer) = test_renderer(2, 48_000);
         push_frames(&mut producer, 2, 10, 1, 0.7);
         push_frames(&mut producer, 2, 10, 2, 0.4);
@@ -1550,14 +1637,38 @@ mod tests {
         assert_eq!(shared.played_frames.load(Ordering::Acquire), 10);
         assert_eq!(shared.played_generation.load(Ordering::Acquire), 2);
         let head = &buffer[..10 * 2];
-        assert!(head.iter().all(|value| value.abs() < f32::EPSILON));
-        let active = &buffer[10 * 2..20 * 2];
-        let peak = active
-            .iter()
-            .fold(0.0f32, |acc, value| acc.max(value.abs()));
+        let peak = head.iter().fold(0.0f32, |acc, value| acc.max(value.abs()));
         assert!(peak > 0.2 && peak <= 0.4 + 1e-3, "peak={peak}");
-        let tail = &buffer[20 * 2..];
-        assert!(tail.iter().all(|value| value.abs() < f32::EPSILON));
+        let tail = &buffer[10 * 2..];
+        assert!(
+            tail.iter().all(|value| value.abs() < f32::EPSILON),
+            "stale frames are discarded instead of becoming silent output frames"
+        );
+    }
+
+    #[test]
+    fn renderer_uses_configured_ramp_duration() {
+        let shared = Arc::new(Shared::new(1.0));
+        shared.output_rate.store(44_100, Ordering::Release);
+        shared.gate_generation.store(1, Ordering::Release);
+        let capacity = ring::ring_capacity_samples(44_100, 1);
+        let (mut producer, consumer) = ring::create_ring(capacity);
+        let mut renderer = Renderer::new(
+            consumer,
+            Arc::clone(&shared),
+            1,
+            None,
+            Duration::from_millis(100),
+        );
+        push_frames(&mut producer, 1, 5_000, 1, 1.0);
+        let mut buffer = vec![0.0f32; 4_410];
+        renderer.render(&mut buffer);
+        let midpoint = buffer[882];
+        assert!(
+            midpoint > 0.15 && midpoint < 0.25,
+            "100 ms ramp midpoint={midpoint}"
+        );
+        assert!(buffer[4_409] > 0.99, "ramp completes after 100 ms");
     }
 
     #[test]
