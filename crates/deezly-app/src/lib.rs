@@ -9,13 +9,22 @@
 //! [`library`] exposes local favourites through the store port (REQ-404),
 //! [`notice`] holds the ADR 0015 unofficial notice text (REQ-211), and
 //! [`logging`] restricts log targets to Deezly crates (ADR 0010, REQ-602).
-//! The supervisor actor, playback orchestration, and command/event API arrive
-//! at M4.
+//! [`core`] is the M4 supervisor actor: non-blocking command handle, bounded
+//! event channel, immutable view model, playback orchestration, persistence,
+//! metadata cache read-through, settings and measurement. [`cache`],
+//! [`settings`], [`measure`], [`logfile`] and [`clock`] provide the supporting
+//! services; no module depends on a UI framework.
 
+pub mod cache;
+pub mod clock;
+pub mod core;
 pub mod library;
+pub mod logfile;
 pub mod logging;
+pub mod measure;
 pub mod notice;
 pub mod presentation;
 pub mod providers;
 pub mod runtime;
 pub mod session;
+pub mod settings;
