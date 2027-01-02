@@ -6,5 +6,23 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# Exposes the in-memory output test double to other crates' automated tests.
+testing = []
+
+[dependencies]
+cpal = "=0.18.2"
+deezly-domain = { path = "../deezly-domain", version = "0.1.0" }
+rtrb = "=0.4.1"
+rubato = "=5.1.1"
+symphonia = { version = "=0.6.1", features = ["mp3", "flac", "aac", "isomp4", "alac", "ogg", "vorbis", "wav", "pcm"] }
+thiserror.workspace = true
+tokio = { version = "1.55.0", features = ["rt", "sync"] }
+tokio-util.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
+
 [lints]
 workspace = true

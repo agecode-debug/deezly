@@ -5,7 +5,17 @@ allow-expect-in-tests = true
 # and 0.4 (rand 0.10 used by the Deezer HTTP retry jitter); `windows-sys` 0.52 (tempfile)
 # and 0.61 (tokio/mio) remain split by their upstream requirements. ADR 0011 reviews such
 # duplicate transitive versions as warnings in `deny.toml`; the increment 4 PR records them.
-allowed-duplicate-crates = ["windows-link", "getrandom", "windows-sys"]
+# M4 increment 1: cpal 0.18 pulls jni-sys 0.4 (0.3 via ndk) and thiserror 1 (workspace
+# uses 2); rubato 5.1's visibility build dependency uses syn 2 (proc-macros use syn 3).
+allowed-duplicate-crates = [
+    "windows-link",
+    "getrandom",
+    "windows-sys",
+    "jni-sys",
+    "syn",
+    "thiserror",
+    "thiserror-impl",
+]
 # cast_possible_truncation is not allowed workspace-wide: at M4, use
 # #[expect(clippy::cast_possible_truncation, reason = "...")] inside deezly-audio only (ADR 0012).
 # too_many_lines is allowed only on test functions, per site, with a reason (ADR 0012).
