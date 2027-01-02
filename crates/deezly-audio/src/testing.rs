@@ -156,23 +156,14 @@ impl OutputBackend for TestOutputBackend {
                 channels: request.source_channels,
             });
         }
-        let mut channel_candidates = vec![request.source_channels];
-        if request.source_channels == 1 {
-            channel_candidates.push(2);
-        }
-        let rate_candidates = [request.source_rate, 48_000, 44_100];
-        for channels in channel_candidates {
-            for rate in rate_candidates {
-                let candidate = OutputConfig {
-                    sample_rate: rate,
-                    channels,
-                };
-                if self.supported.contains(&candidate) {
-                    return Ok(candidate);
-                }
-            }
-        }
-        Err(AudioError::unavailable("no supported output configuration"))
+        crate::output::choose_supported_config(
+            &self.supported,
+            OutputRequest {
+                source_rate: request.source_rate,
+                source_channels: request.source_channels,
+            },
+        )
+        .ok_or_else(|| AudioError::unavailable("no supported output configuration"))
     }
 
     fn open_stream(
