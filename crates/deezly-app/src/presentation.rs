@@ -29,6 +29,16 @@ pub const ERROR_KEY_UNAVAILABLE: &str = "error.unavailable";
 pub const ERROR_KEY_UNSUPPORTED: &str = "error.unsupported";
 /// Localisation key for malformed or undecodable content.
 pub const ERROR_KEY_INVALID_CONTENT: &str = "error.invalid_content";
+/// Localisation key for a local store failure.
+pub const ERROR_KEY_STORE: &str = "error.store";
+/// Localisation key for a credential store failure.
+pub const ERROR_KEY_CREDENTIAL: &str = "error.credential";
+/// Localisation key for a rejected setting value.
+pub const ERROR_KEY_SETTING_INVALID: &str = "error.setting_invalid";
+/// Localisation key for an out-of-range queue operation.
+pub const ERROR_KEY_QUEUE_INDEX: &str = "error.queue_index";
+/// Localisation key for an unknown or unregistered provider.
+pub const ERROR_KEY_PROVIDER_UNAVAILABLE: &str = "error.provider_unavailable";
 
 /// User-facing actions whose availability depends on declared capabilities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

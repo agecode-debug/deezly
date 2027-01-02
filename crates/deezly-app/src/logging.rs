@@ -6,8 +6,9 @@
 //! dependency targets can include request headers at trace level (recorded in
 //! `docs/verification/traceability.md`, M3 increment 4). Release builds log at
 //! `info` for Deezly crates; `debug` or `trace` in `DEEZLY_LOG` enables verbose
-//! logging for those crates only. The local log file and rotation arrive with
-//! the application shell at M4/M5.
+//! logging for those crates only. Bounded local log files and rotation live in
+//! [`crate::logfile`] (`init_logging_with_file` installs stderr, file and
+//! panic-hook logging).
 
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::prelude::*;
@@ -64,8 +65,9 @@ pub fn log_filter_from_env() -> Targets {
 
 /// Installs the stderr subscriber with the target-restricted filter (ADR 0010).
 ///
-/// Returns an error when a global subscriber is already installed. File output
-/// and rotation arrive with the application shell at M4/M5.
+/// Returns an error when a global subscriber is already installed. Use
+/// [`crate::logfile::init_logging_with_file`] to add the rotating local file
+/// and the panic hook.
 pub fn init_logging() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let layer = tracing_subscriber::fmt::layer().with_filter(log_filter_from_env());
     let subscriber = tracing_subscriber::registry().with(layer);

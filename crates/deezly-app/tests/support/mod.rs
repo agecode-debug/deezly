@@ -123,6 +123,32 @@ pub(crate) fn track_key_for(track_id: &str, master: &[u8; 16]) -> [u8; 16] {
     key
 }
 
+/// Builds a valid mono 16-bit 44.1 kHz WAV whose PCM samples are marker bytes.
+pub(crate) fn wav_with_marker(data_len: usize) -> Vec<u8> {
+    let even_len = data_len - (data_len % 2);
+    let sample_rate = 44_100_u32;
+    let data_bytes = u32::try_from(even_len).expect("wav data length fits u32");
+    let mut out = Vec::with_capacity(44 + even_len);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16_u32.to_le_bytes());
+    out.extend_from_slice(&1_u16.to_le_bytes());
+    out.extend_from_slice(&1_u16.to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    out.extend_from_slice(&2_u16.to_le_bytes());
+    out.extend_from_slice(&16_u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_bytes.to_le_bytes());
+    while out.len() < 44 + even_len {
+        let remaining = 44 + even_len - out.len();
+        let take = remaining.min(PLAINTEXT_MARKER.len());
+        out.extend_from_slice(&PLAINTEXT_MARKER[..take]);
+    }
+    out
+}
+
 /// Marker-filled synthetic plaintext of the requested length.
 pub(crate) fn plain_stream(len: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(len);
@@ -326,11 +352,15 @@ pub(crate) struct TestHarness {
 
 impl TestHarness {
     pub(crate) fn new(plain_len: usize) -> Self {
+        Self::new_with_plain(plain_stream(plain_len))
+    }
+
+    /// Builds a harness serving `plain` as the decrypted stream bytes.
+    pub(crate) fn new_with_plain(plain: Vec<u8>) -> Self {
         let server = MockServer::start();
         let base = server.base_url();
         let master = synthetic_master(b"deezly-app-test-seed");
         let track_key = track_key_for(TRACK_ID, &master);
-        let plain = plain_stream(plain_len);
         let encrypted = encrypt_stream(&plain, &track_key);
         let state = Arc::new(HarnessState::default());
         let router = Arc::new(Router {

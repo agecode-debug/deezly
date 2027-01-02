@@ -83,6 +83,22 @@ impl ProviderRegistry {
     pub const fn deezer(&self) -> &Arc<DeezerProvider> {
         &self.deezer
     }
+
+    /// Returns the registry with `entry` added, or replacing an entry with
+    /// the same identifier.
+    ///
+    /// Production registration goes through [`registered_providers`]; this
+    /// lets tests inject fault-injecting provider fixtures without another
+    /// construction site for the concrete production providers.
+    #[must_use]
+    pub fn with_entry(mut self, entry: ProviderEntry) -> Self {
+        if let Some(existing) = self.entries.iter_mut().find(|item| item.id == entry.id) {
+            *existing = entry;
+        } else {
+            self.entries.push(entry);
+        }
+        self
+    }
 }
 
 /// Builds the registered providers: fake (tests and development), file-backed
