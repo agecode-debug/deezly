@@ -108,6 +108,10 @@ pub enum CacheFreshness {
 }
 
 /// Metadata cache time and size policy (ADR 0008, M4-R2).
+///
+/// The SQLite store applies [`CachePolicy::standard`]. Callers classifying
+/// entries read from the store with [`CachedMetadata::freshness`] should use
+/// the same policy values (normally `CachePolicy::standard()` or `Default`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CachePolicy {
     /// Entries younger than this are served without a refresh (24 h).
@@ -244,11 +248,13 @@ pub trait MetadataCache: Send + Sync {
         now_unix_seconds: i64,
     ) -> Result<Option<CachedMetadata>, StoreError>;
 
-    /// Stores or replaces an entry and evicts least-recently-used entries to
-    /// keep total payload bytes at or below the global cap.
+    /// Stores or replaces an entry and evicts least-recently-used entries
+    /// (excluding the inserted entry) to keep total payload bytes at or below
+    /// the global cap.
     ///
-    /// Returns `Ok(false)` when the payload exceeds the entry size limit.
-    /// Invalid keys or payloads return [`StoreError::InvalidData`].
+    /// Returns `Ok(false)` when the payload exceeds the entry size limit or
+    /// the global cap, leaving the cache unchanged. Invalid keys or payloads
+    /// return [`StoreError::InvalidData`].
     async fn put_metadata(&self, entry: &CacheEntry) -> Result<bool, StoreError>;
 
     /// Deletes one entry, returning whether a row was removed.
@@ -259,8 +265,12 @@ pub trait MetadataCache: Send + Sync {
         entity_id: &str,
     ) -> Result<bool, StoreError>;
 
-    /// Deletes entries older than the stale window and reclaims free pages
-    /// with incremental vacuum when they exceed the configured threshold.
+    /// Deletes entries older than the stale window, reports removed entries
+    /// and reclaimed payload bytes, and reclaims free pages with incremental
+    /// vacuum when they exceed the configured threshold.
+    ///
+    /// The deletion is committed before vacuum maintenance; a vacuum failure
+    /// is non-fatal and leaves the purge result valid.
     async fn cleanup_expired(&self, now_unix_seconds: i64) -> Result<CachePurgeResult, StoreError>;
 
     /// Returns entry count and total payload bytes across all providers.
@@ -270,7 +280,11 @@ pub trait MetadataCache: Send + Sync {
     async fn purge_provider_cache(&self, provider_id: &str)
     -> Result<CachePurgeResult, StoreError>;
 
-    /// Deletes all cache entries and vacuums the database (Preferences clear cache).
+    /// Deletes all cache entries, reports removed entries and reclaimed
+    /// payload bytes, and runs full `VACUUM` (Preferences clear cache).
+    ///
+    /// The deletion is committed before `VACUUM`; a vacuum failure is
+    /// non-fatal and leaves the purge result valid.
     async fn purge_all_cache(&self) -> Result<CachePurgeResult, StoreError>;
 }
 

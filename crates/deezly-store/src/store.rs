@@ -744,7 +744,9 @@ impl MetadataCache for SqliteStore {
         validate_cache_key(&entry.provider_id, &entry.entity_id)?;
         validate_cache_payload(&entry.payload_json)?;
         let policy = CACHE_POLICY;
-        if entry.payload_json.len() > policy.max_entry_bytes {
+        if entry.payload_json.len() > policy.max_entry_bytes
+            || entry.payload_json.len() > policy.max_total_bytes
+        {
             return Ok(false);
         }
         let size_i64 = i64::try_from(entry.payload_json.len()).map_err(|_| {
@@ -811,11 +813,8 @@ impl MetadataCache for SqliteStore {
                     .map_err(StoreError::backend)?;
                 total = total.saturating_sub(victim_size);
             }
-            if total > cap {
-                return Ok(false);
-            }
             transaction.commit().map_err(StoreError::backend)?;
-            vacuum_if_needed(connection, &policy)?;
+            vacuum_after_commit(connection, &policy);
             Ok(true)
         })
         .await
@@ -865,7 +864,7 @@ impl MetadataCache for SqliteStore {
                 )
                 .map_err(StoreError::backend)?;
             transaction.commit().map_err(StoreError::backend)?;
-            vacuum_if_needed(connection, &policy)?;
+            vacuum_after_commit(connection, &policy);
             Ok(CachePurgeResult {
                 removed_entries: u64::try_from(removed).unwrap_or(0),
                 reclaimed_bytes: u64::try_from(bytes).unwrap_or(0),
@@ -915,7 +914,7 @@ impl MetadataCache for SqliteStore {
                 )
                 .map_err(StoreError::backend)?;
             transaction.commit().map_err(StoreError::backend)?;
-            vacuum_if_needed(connection, &policy)?;
+            vacuum_after_commit(connection, &policy);
             Ok(CachePurgeResult {
                 removed_entries: u64::try_from(removed).unwrap_or(0),
                 reclaimed_bytes: u64::try_from(bytes).unwrap_or(0),
@@ -938,9 +937,7 @@ impl MetadataCache for SqliteStore {
                 .execute("DELETE FROM metadata_cache", [])
                 .map_err(StoreError::backend)?;
             transaction.commit().map_err(StoreError::backend)?;
-            connection
-                .execute_batch("VACUUM")
-                .map_err(StoreError::backend)?;
+            full_vacuum_after_commit(connection);
             Ok(CachePurgeResult {
                 removed_entries: u64::try_from(removed).unwrap_or(0),
                 reclaimed_bytes: u64::try_from(bytes).unwrap_or(0),
@@ -1350,6 +1347,24 @@ fn cache_stale_cutoff(now_unix_seconds: i64, policy: &CachePolicy) -> i64 {
     now_unix_seconds.saturating_sub(window)
 }
 
+/// Runs post-commit incremental-vacuum maintenance on a best-effort basis.
+///
+/// The write or purge is already committed when this runs. A vacuum failure
+/// (for example under disk pressure) must not turn the completed operation
+/// into an error or lose its reclaimed-bytes result; the next cache operation
+/// retries the maintenance.
+fn vacuum_after_commit(connection: &Connection, policy: &CachePolicy) {
+    let _maintenance = vacuum_if_needed(connection, policy);
+}
+
+/// Runs `VACUUM` after a committed purge-all on a best-effort basis.
+///
+/// The deletion is already committed; a vacuum failure must not turn the
+/// purge into an error or lose its reclaimed-bytes result.
+fn full_vacuum_after_commit(connection: &Connection) {
+    let _maintenance = connection.execute_batch("VACUUM");
+}
+
 fn vacuum_if_needed(connection: &Connection, policy: &CachePolicy) -> Result<(), StoreError> {
     let free_pages: i64 = connection
         .query_row("PRAGMA freelist_count", [], |row| row.get(0))
@@ -1361,6 +1376,9 @@ fn vacuum_if_needed(connection: &Connection, policy: &CachePolicy) -> Result<(),
         .unwrap_or(0)
         .saturating_mul(u64::try_from(page_size).unwrap_or(0));
     if free_bytes > policy.incremental_vacuum_threshold_bytes {
+        // `PRAGMA incremental_vacuum` returns one row per reclaimed page (or
+        // step); `execute_batch` steps a row-returning PRAGMA only once, so
+        // drain every row to reclaim the whole freelist.
         let mut statement = connection
             .prepare("PRAGMA incremental_vacuum")
             .map_err(StoreError::backend)?;

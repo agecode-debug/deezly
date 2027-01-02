@@ -942,6 +942,18 @@ async fn settings_round_trip_overwrite_and_remove() {
         store.remove_setting(" ").await,
         Err(StoreError::InvalidData(_))
     ));
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(DATABASE_FILE_NAME);
+    {
+        let opened = SqliteStore::open(&path).unwrap();
+        opened.store.set_setting("language", "fr").await.unwrap();
+    }
+    let reopened = SqliteStore::open(&path).unwrap();
+    assert_eq!(
+        reopened.store.get_setting("language").await.unwrap(),
+        Some("fr".to_owned())
+    );
 }
 
 #[tokio::test]
@@ -1206,7 +1218,7 @@ async fn cache_entry_size_limit_refuses_payloads_above_64_kib() {
 #[tokio::test]
 async fn cache_payload_validation_rejects_invalid_payloads_and_keys() {
     let store = opened_memory();
-    for payload in ["{bad", "[1,2]", "\"text\""] {
+    for payload in ["{bad", "[1,2]", "\"text\"", "null", "42", "true"] {
         let entry = CacheEntry {
             provider_id: "deezer".to_owned(),
             kind: CacheEntityKind::Track,
@@ -1332,6 +1344,104 @@ async fn cache_corrupt_entry_deletion_and_entity_kind_constraint() {
 }
 
 #[tokio::test]
+async fn cache_replacing_with_larger_payload_evicts_least_recently_used() {
+    let store = opened_memory();
+    let policy = CachePolicy::standard();
+    let entry_size = policy.max_entry_bytes;
+    let cap = policy.max_total_bytes;
+    let count = cap / entry_size;
+    for index in 0..count - 1 {
+        let entity_id = format!("t{index}");
+        let fetched_at = BASE_TIME + i64::try_from(index).unwrap();
+        let entry = cache_entry(
+            "deezer",
+            CacheEntityKind::Track,
+            &entity_id,
+            fetched_at,
+            entry_size,
+        );
+        assert!(store.put_metadata(&entry).await.unwrap(), "{entity_id}");
+    }
+    let small_one = cache_entry(
+        "deezer",
+        CacheEntityKind::Track,
+        "small-one",
+        BASE_TIME + 1_000,
+        1024,
+    );
+    let small_two = cache_entry(
+        "deezer",
+        CacheEntityKind::Track,
+        "small-two",
+        BASE_TIME + 1_001,
+        1024,
+    );
+    assert!(store.put_metadata(&small_one).await.unwrap());
+    assert!(store.put_metadata(&small_two).await.unwrap());
+    let filled = store.cache_stats().await.unwrap();
+    assert_eq!(filled.entries, u64::try_from(count + 1).unwrap());
+    assert_eq!(
+        filled.total_bytes,
+        u64::try_from(cap - entry_size + 2 * 1024).unwrap()
+    );
+
+    let replacement = cache_entry(
+        "deezer",
+        CacheEntityKind::Track,
+        "small-one",
+        BASE_TIME + 2_000,
+        entry_size,
+    );
+    assert!(store.put_metadata(&replacement).await.unwrap());
+    let bounded = store.cache_stats().await.unwrap();
+    assert_eq!(bounded.entries, u64::try_from(count).unwrap());
+    assert_eq!(
+        bounded.total_bytes,
+        u64::try_from(cap - entry_size + 1024).unwrap()
+    );
+    assert!(bounded.total_bytes <= u64::try_from(cap).unwrap());
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Track, "t0", BASE_TIME + 3_000)
+            .await
+            .unwrap()
+            .is_none(),
+        "least recently used entry is evicted when the larger replacement commits"
+    );
+    assert!(
+        store
+            .get_metadata("deezer", CacheEntityKind::Track, "t1", BASE_TIME + 3_000)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        store
+            .get_metadata(
+                "deezer",
+                CacheEntityKind::Track,
+                "small-one",
+                BASE_TIME + 3_000
+            )
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        store
+            .get_metadata(
+                "deezer",
+                CacheEntityKind::Track,
+                "small-two",
+                BASE_TIME + 3_000
+            )
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
 async fn cache_lru_eviction_keeps_usage_at_or_below_16_mib() {
     let store = opened_memory();
     let policy = CachePolicy::standard();
@@ -1423,7 +1533,7 @@ async fn cache_provider_purge_leaves_other_providers_and_user_data() {
         store
             .put_metadata(&cache_entry(
                 "deezer",
-                CacheEntityKind::Artist,
+                CacheEntityKind::PublicPlaylist,
                 "d2",
                 BASE_TIME,
                 16
@@ -1431,6 +1541,12 @@ async fn cache_provider_purge_leaves_other_providers_and_user_data() {
             .await
             .unwrap()
     );
+    let playlist_entry = store
+        .get_metadata("deezer", CacheEntityKind::PublicPlaylist, "d2", BASE_TIME)
+        .await
+        .unwrap()
+        .expect("public playlist entry is stored");
+    assert_eq!(playlist_entry.kind, CacheEntityKind::PublicPlaylist);
     assert!(
         store
             .put_metadata(&cache_entry(
@@ -1464,7 +1580,7 @@ async fn cache_provider_purge_leaves_other_providers_and_user_data() {
     );
     assert!(
         store
-            .get_metadata("deezer", CacheEntityKind::Artist, "d2", BASE_TIME)
+            .get_metadata("deezer", CacheEntityKind::PublicPlaylist, "d2", BASE_TIME)
             .await
             .unwrap()
             .is_none()
@@ -1508,48 +1624,63 @@ async fn purge_all_reports_reclaimed_bytes_and_keeps_user_data() {
     let opened = SqliteStore::open(&path).unwrap();
     let store = opened.store;
     let (playlist_id, folder, track) = populate_user_data(&store).await;
-    assert!(
-        store
-            .put_metadata(&cache_entry(
-                "deezer",
-                CacheEntityKind::Album,
-                "a1",
-                BASE_TIME,
-                40
-            ))
-            .await
-            .unwrap()
-    );
-    assert!(
-        store
-            .put_metadata(&cache_entry(
-                "fake",
-                CacheEntityKind::Track,
-                "t1",
-                BASE_TIME,
-                60
-            ))
-            .await
-            .unwrap()
-    );
-
+    let policy = CachePolicy::standard();
+    let bulk = 8_i64;
+    for index in 0..bulk {
+        let album = format!("a{index}");
+        let track = format!("t{index}");
+        assert!(
+            store
+                .put_metadata(&cache_entry(
+                    "deezer",
+                    CacheEntityKind::Album,
+                    &album,
+                    BASE_TIME,
+                    policy.max_entry_bytes,
+                ))
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .put_metadata(&cache_entry(
+                    "fake",
+                    CacheEntityKind::Track,
+                    &track,
+                    BASE_TIME,
+                    policy.max_entry_bytes,
+                ))
+                .await
+                .unwrap()
+        );
+    }
+    let pages_before = scalar_i64(&store, "PRAGMA page_count").await;
     let purged = store.purge_all_cache().await.unwrap();
-    assert_eq!(purged.removed_entries, 2);
-    assert_eq!(purged.reclaimed_bytes, 100);
+    let expected_entries = u64::try_from(bulk * 2).unwrap();
+    assert_eq!(purged.removed_entries, expected_entries);
+    assert_eq!(
+        purged.reclaimed_bytes,
+        expected_entries * u64::try_from(policy.max_entry_bytes).unwrap()
+    );
+    let pages_after = scalar_i64(&store, "PRAGMA page_count").await;
+    assert!(
+        pages_after < pages_before,
+        "full VACUUM reclaims database pages ({pages_before} -> {pages_after})"
+    );
     assert_eq!(
         store.cache_stats().await.unwrap(),
         deezly_domain::store::CacheStats::default()
     );
     assert!(
         store
-            .get_metadata("deezer", CacheEntityKind::Album, "a1", BASE_TIME)
+            .get_metadata("deezer", CacheEntityKind::Album, "a0", BASE_TIME)
             .await
             .unwrap()
             .is_none()
     );
     assert!(
         store
-            .get_metadata("fake", CacheEntityKind::Track, "t1", BASE_TIME)
+            .get_metadata("fake", CacheEntityKind::Track, "t0", BASE_TIME)
             .await
             .unwrap()
             .is_none()
@@ -1603,10 +1734,16 @@ async fn cleanup_reclaims_pages_above_4_mib_with_incremental_vacuum() {
             .unwrap()
         );
     }
+    let big_pages_before = scalar_i64(&big, "PRAGMA page_count").await;
     let purged = big
         .cleanup_expired(BASE_TIME + 7 * DAY_SECONDS + 1)
         .await
         .unwrap();
+    let big_pages_after = scalar_i64(&big, "PRAGMA page_count").await;
+    assert!(
+        big_pages_after < big_pages_before,
+        "incremental vacuum truncates the database ({big_pages_before} -> {big_pages_after})"
+    );
     assert_eq!(purged.removed_entries, count);
     assert_eq!(
         purged.reclaimed_bytes,
@@ -1651,7 +1788,13 @@ async fn cleanup_reclaims_pages_above_4_mib_with_incremental_vacuum() {
         "small cleanup leaves free pages below threshold"
     );
     assert!(free_bytes <= policy.incremental_vacuum_threshold_bytes);
+    let small_pages_before = scalar_i64(&small, "PRAGMA page_count").await;
     assert_eq!(small.purge_all_cache().await.unwrap().removed_entries, 0);
+    let small_pages_after = scalar_i64(&small, "PRAGMA page_count").await;
+    assert!(
+        small_pages_after < small_pages_before,
+        "full vacuum truncates the database ({small_pages_before} -> {small_pages_after})"
+    );
     assert_eq!(
         scalar_i64(&small, "PRAGMA freelist_count").await,
         0,
